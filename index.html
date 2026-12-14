@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Perbendaharaan Intelligence — Kontrol Sumber Dana &amp; Realisasi APBD</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366F1'/%3E%3Cstop offset='55%25' stop-color='%2338BDF8'/%3E%3Cstop offset='100%25' stop-color='%2322C55E'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='41' text-anchor='middle' fill='%23fff' font-family='Segoe UI,Arial,sans-serif' font-size='28' font-weight='800'%3EPI%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Perbendaharaan%20Intelligence%22%2C%22short_name%22%3A%22Perbendaharaan%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23090D16%22%2C%22theme_color%22%3A%22%236366F1%22%7D" />
   <meta name="theme-color" content="#6366F1" />
   <script>
@@ -1012,7 +1013,7 @@ var SUPABASE_URL = 'https://bzaobekxnrqsenmsgylx.supabase.co';
 var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
 window.CONFIG = {
-  APP_VERSION: '3.0.0',
+  APP_VERSION: '3.1.0',
   APP_NAME: 'Perbendaharaan Intelligence',
   APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
 };
@@ -1417,6 +1418,66 @@ window.CONFIG = {
       return sb.from('lra_files').delete().neq('file_name', '__none__').then(unwrap).then(function () {
         return { cleared: true };
       });
+    }
+
+    if (action === 'lra.checkDuplicates') {
+      var fps = p.fingerprints || [];
+      if (!fps.length) return Promise.resolve({});
+      var chunks = [];
+      for (var ci = 0; ci < fps.length; ci += 1000) chunks.push(fps.slice(ci, ci + 1000));
+      var merged = {};
+      var ch = Promise.resolve();
+      chunks.forEach(function (part) {
+        ch = ch.then(function () {
+          return sb.rpc('rpc_check_lra_duplicates', { p_file_name: p.fileName || '', p_fingerprints: part }).then(unwrap);
+        }).then(function (obj) {
+          if (obj) Object.keys(obj).forEach(function (k) { merged[k] = obj[k]; });
+        });
+      });
+      return ch.then(function () { return merged; });
+    }
+
+    if (action === 'lra.findDuplicates') {
+      return sb.rpc('rpc_find_lra_duplicates').then(unwrap);
+    }
+
+    if (action === 'lra.cleanCrossDuplicates') {
+      return sb.rpc('rpc_clean_lra_duplicates_crossfile').then(unwrap);
+    }
+
+    if (action === 'lra.tarikSummary') {
+      return sb.rpc('rpc_tarik_lra_summary', {
+        p_status: p.status || 'FINAL',
+        p_file: p.file || '',
+        p_skpd: p.skpd || '',
+        p_sumber: p.sumber || '',
+        p_q: p.q || ''
+      }).then(unwrap);
+    }
+
+    if (action === 'lra.tarikAll') {
+      var allItems = [];
+      var batchSz = 1000;
+      var onProg = typeof p.onProgress === 'function' ? p.onProgress : function () { };
+      function fetchPage(offset) {
+        var qy = sb.from('lra_data').select('nama_skpd,kode_skpd,no_sp2d,nomor_sp2d,tanggal_sp2d,kode_sub_keg,kode_rek,sumber_dana,nilai,status_sumber,sumber_file');
+        if (p.status && p.status !== 'ALL') qy = qy.eq('status_sumber', p.status);
+        if (p.file) qy = qy.eq('sumber_file', p.file);
+        if (p.skpd) qy = qy.eq('kode_skpd', p.skpd);
+        if (p.sumber) qy = qy.ilike('sumber_dana', '%' + String(p.sumber).replace(/[%_]/g, '') + '%');
+        if (p.q && String(p.q).trim()) {
+          var tq = '%' + String(p.q).trim().replace(/[%_,]/g, '') + '%';
+          qy = qy.or('nama_skpd.ilike.' + tq + ',nomor_sp2d.ilike.' + tq + ',kode_sub_keg.ilike.' + tq + ',kode_rek.ilike.' + tq + ',sumber_dana.ilike.' + tq);
+        }
+        return qy.order('id', { ascending: true }).range(offset, offset + batchSz - 1).then(unwrap).then(function (rows) {
+          var arr = rows || [];
+          for (var i = 0; i < arr.length; i++) allItems.push(arr[i]);
+          onProg(allItems.length);
+          if (arr.length === batchSz) return fetchPage(offset + batchSz);
+          return allItems;
+        });
+      }
+      return fetchPage(0);
     }
 
     if (action === 'rekap.list') {
@@ -2206,13 +2267,39 @@ window.IKON = (function () {
     XLSX.writeFile(wb, fileName);
   }
 
+  function exportCsvSemicolon(rows, fileName) {
+    if (!rows || !rows.length) throw new Error('Tidak ada data untuk diunduh.');
+    var headers = Object.keys(rows[0]);
+    var escCsv = function (v) {
+      var s = v == null ? '' : String(v);
+      if (s.indexOf(';') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    };
+    var lines = [headers.map(escCsv).join(';')];
+    rows.forEach(function (r) {
+      lines.push(headers.map(function (h) { return escCsv(r[h]); }).join(';'));
+    });
+    var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
   w.ExcelTool = {
     parseNum: parseNum,
     downloadTemplateApbd: downloadTemplateApbd,
     downloadTemplateRealisasi: downloadTemplateRealisasi,
     parseApbdFile: parseApbdFile,
     parseRealisasiFile: parseRealisasiFile,
-    exportJsonToXlsx: exportJsonToXlsx
+    exportJsonToXlsx: exportJsonToXlsx,
+    exportCsvSemicolon: exportCsvSemicolon
   };
 })(window);
 
@@ -2227,7 +2314,7 @@ window.IKON = (function () {
   // Daftarkan seluruh aksi baca ke lapisan Turbo2 (boleh diulang otomatis & digabung batch)
   w.aksiBaca(
     'app.boot apbd.subKegList apbd.rekList apbd.quickSearch apbd.cekRekening ' +
-    'lra.list lra.multiList rekap.list log.list log.nextId'
+    'lra.list lra.multiList lra.findDuplicates lra.tarikSummary rekap.list log.list log.nextId'
   );
 
   var BOOT = null;
@@ -2703,6 +2790,7 @@ window.IKON = (function () {
     { id: 'cek', label: 'Cek Sumber Dana', ico: 'search' },
     { id: 'lra', label: 'Data Realisasi (LRA)', ico: 'lra' },
     { id: 'multi', label: 'Atur Multi Sumber', ico: 'multi', badgeKey: 'multi' },
+    { id: 'tarik', label: 'Tarik Data LRA', ico: 'download' },
     { id: 'rekap', label: 'Rekap Sisa Dana', ico: 'rekap' },
     { id: 'apbd', label: 'Data APBD', ico: 'apbd' },
     { id: 'riwayat', label: 'Riwayat Kontrol', ico: 'log' }
@@ -3267,14 +3355,19 @@ window.IKON = (function () {
 
           '<div id="previewLraBox" class="hidden" style="margin-top:14px;padding:14px;border-radius:12px;background:var(--bg-elevated);border:1px solid var(--border-strong)">' +
           '<div id="previewLraText" style="font-size:13px;line-height:1.6"></div>' +
+          '<div id="previewLraDupBox" class="hidden" style="margin-top:10px"></div>' +
+          '<label style="display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">' +
+          '<input type="checkbox" id="chkStrictInFileDup" /> <span>Mode Ketat: Juga saring baris ganda (SP2D + Rekening + Nilai sama) di dalam 1 file yang sama</span></label>' +
           '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">' +
-          '<button type="button" class="btn btn-primary" id="btnKirimLra">' + w.IKON('upload', 15) + ' Simpan &amp; Cocokkan Sumber Dana</button>' +
+          '<button type="button" class="btn btn-primary" id="btnKirimLra">' + w.IKON('upload', 15) + ' Simpan Data Bersih &amp; Cocokkan Sumber Dana</button>' +
           '<button type="button" class="btn btn-outline" id="btnBatalLra">Batal</button>' +
           '</div></div></div>' +
 
           // Daftar File LRA Terunggah
           '<div class="card"><div class="card-head"><h3 class="card-title">Daftar File Realisasi Tersimpan (' + (b.lraFiles ? b.lraFiles.length : 0) + ')</h3>' +
-          '<button type="button" class="btn btn-danger btn-sm" id="btnHapusSemuaLra">' + w.IKON('trash', 14) + ' Hapus Semua LRA</button></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-outline btn-sm" id="btnAuditDupLra">' + w.IKON('shield', 14) + ' Audit Data Ganda</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" id="btnHapusSemuaLra">' + w.IKON('trash', 14) + ' Hapus Semua LRA</button></div></div>' +
           '<div class="table-wrap"><table><thead><tr>' +
           '<th>Nama File</th><th>Periode</th><th>Waktu Upload</th><th class="num">Baris</th><th class="num">Rek Unik</th><th class="num">Total Nilai</th><th class="num">Multi Sumber</th><th class="num">Aksi</th>' +
           '</tr></thead><tbody id="tbodyLraFiles">' +
@@ -3284,8 +3377,10 @@ window.IKON = (function () {
           // Tabel 9 Kolom Ringkas (Server-Side Filter & Pagination)
           '<div class="card"><div class="card-head">' +
           '<div><h3 class="card-title">Tabel Data Realisasi Ringkas (9 Kolom)</h3>' +
-          '<div class="muted">Total terfilter: <strong>' + fmtNum(data.total) + ' baris</strong> | Jumlah Nilai: <strong>' + fmtRp(data.sumNilai) + '</strong></div></div>' +
-          '<button type="button" class="btn btn-outline btn-sm" id="btnExpLra">' + w.IKON('download', 15) + ' Export Halaman (.xlsx)</button></div>' +
+          '<div class="muted">Total terfilter: <strong>' + fmtNum(data.total) + ' baris</strong> | Jumlah Nilai Halaman: <strong>' + fmtRp(data.sumNilai) + '</strong></div></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<a href="#/tarik" class="btn btn-ok btn-sm">' + w.IKON('download', 15) + ' Tarik Data Ber-Sumber Dana</a>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="btnExpLra">' + w.IKON('download', 15) + ' Export Halaman</button></div></div>' +
 
           '<div class="grid-4" style="margin-bottom:14px">' +
           '<div class="field"><label>Filter SKPD</label><div id="lraFltSkpdCombo"></div></div>' +
@@ -3318,19 +3413,127 @@ window.IKON = (function () {
 
           var inpFile = document.getElementById('inpFileLra');
           var dz = document.getElementById('dzLra');
+          var chkStrict = document.getElementById('chkStrictInFileDup');
+
+          function buatFp(r) {
+            return String(r[3] || '').trim() + '|' + String(r[6] || '').trim() + '|' + (Number(r[7]) || 0).toFixed(2);
+          }
+
+          function hitungFilterDuplikat() {
+            if (!PENDING_LRA || !PENDING_LRA.length) return;
+            var strictInFile = !!(chkStrict && chkStrict.checked);
+            var batchSeen = {};
+            var totAsli = 0, totBersih = 0, totValBersih = 0;
+            var totDupAntar = 0, totDupDalam = 0;
+            var sampleDups = [];
+
+            PENDING_LRA.forEach(function (p) {
+              var dbMap = p.dbDupMap || {};
+              var usedDbQuota = {};
+              var fileSeen = {};
+              var clean = [];
+              var dupAntar = 0, dupDalam = 0, cleanVal = 0;
+
+              p.rows.forEach(function (r) {
+                totAsli++;
+                var nomor = String(r[3] || '').trim();
+                var fp = buatFp(r);
+                if (nomor) {
+                  // 1. Cek duplikat antar-file terhadap database Supabase (multiset quota)
+                  var dbInfo = dbMap[fp];
+                  var dbCnt = dbInfo ? Number(dbInfo.count || 0) : 0;
+                  var prevBatchCnt = batchSeen[fp] || 0;
+                  var totalExisting = dbCnt + prevBatchCnt;
+                  var alreadySkipped = usedDbQuota[fp] || 0;
+                  if (totalExisting > 0 && alreadySkipped < totalExisting) {
+                    usedDbQuota[fp] = alreadySkipped + 1;
+                    dupAntar++;
+                    if (sampleDups.length < 8) {
+                      sampleDups.push({
+                        sp2d: nomor, rek: r[6], nilai: r[7],
+                        ket: dbInfo ? ('Sudah ada di ' + (dbInfo.files || []).join(', ')) : 'Ganda antar file upload'
+                      });
+                    }
+                    return;
+                  }
+                  // 2. Cek duplikat di dalam 1 file yang sama
+                  if (fileSeen[fp]) {
+                    dupDalam++;
+                    if (strictInFile) {
+                      if (sampleDups.length < 8) {
+                        sampleDups.push({ sp2d: nomor, rek: r[6], nilai: r[7], ket: 'Berulang dalam file ' + p.fileName });
+                      }
+                      return;
+                    }
+                  }
+                  fileSeen[fp] = (fileSeen[fp] || 0) + 1;
+                }
+                clean.push(r);
+                cleanVal += (Number(r[7]) || 0);
+              });
+
+              // Catat baris bersih file ini agar file berikutnya dalam multi-upload tidak duplikat juga
+              clean.forEach(function (r) {
+                var nomor = String(r[3] || '').trim();
+                if (!nomor) return;
+                var fp = buatFp(r);
+                batchSeen[fp] = (batchSeen[fp] || 0) + 1;
+              });
+
+              p.cleanRows = clean;
+              p.cleanVal = Math.round(cleanVal * 100) / 100;
+              p.dupAntar = dupAntar;
+              p.dupDalam = dupDalam;
+              totBersih += clean.length;
+              totValBersih += p.cleanVal;
+              totDupAntar += dupAntar;
+              totDupDalam += dupDalam;
+            });
+
+            document.getElementById('previewLraText').innerHTML =
+              '<strong>' + PENDING_LRA.length + ' file diperiksa (Anti Data Ganda Aktif):</strong> ' +
+              fmtNum(totBersih) + ' dari ' + fmtNum(totAsli) + ' baris siap simpan | Total Nilai Bersih: <strong style="color:var(--c-ok-text)">' + fmtRp(totValBersih) + '</strong><br/>' +
+              PENDING_LRA.map(function (p) {
+                var dupTag = p.dupAntar > 0 ? ' <span class="badge b-danger">' + fmtNum(p.dupAntar) + ' Ganda Diblokir</span>' : ' <span class="badge b-ok">Bebas Ganda Antar-File</span>';
+                var inTag = p.dupDalam > 0 ? ' <span class="badge b-warn">' + fmtNum(p.dupDalam) + ' Berulang Dalam File (' + (strictInFile ? 'Dibuang' : 'Dipertahankan') + ')</span>' : '';
+                return '&bull; <strong>' + esc(p.fileName) + '</strong> (' + esc(p.periode) + '): <strong>' + fmtNum(p.cleanRows.length) + ' baris</strong>, ' + fmtRp(p.cleanVal) + dupTag + inTag;
+              }).join('<br/>');
+
+            var dupBox = document.getElementById('previewLraDupBox');
+            if (totDupAntar > 0 || (strictInFile && totDupDalam > 0)) {
+              dupBox.className = 'alert-box warn';
+              dupBox.innerHTML = '<div><strong>Terdeteksi ' + fmtNum(totDupAntar + (strictInFile ? totDupDalam : 0)) + ' baris Data Ganda (SP2D + Rekening + Nilai sama) dan otomatis dilewati!</strong>' +
+                '<div style="margin-top:6px;font-size:12px">' +
+                sampleDups.map(function (d) {
+                  return '&bull; <span class="mono">' + esc(d.sp2d) + '</span> | Rek <span class="mono">' + esc(d.rek) + '</span> | ' + fmtRp(d.nilai) + ' (' + esc(d.ket) + ')';
+                }).join('<br/>') + '</div></div>';
+            } else if (totDupDalam > 0) {
+              dupBox.className = 'alert-box ok';
+              dupBox.innerHTML = '<div><strong>0 data ganda antar-file.</strong> Ditemukan ' + fmtNum(totDupDalam) + ' rincian berulang di dalam file yang sama (tetap dipertahankan agar cocok dengan Nilai SP2D; centang Mode Ketat di bawah jika ingin menyaringnya).</div>';
+            } else {
+              dupBox.className = 'hidden';
+              dupBox.innerHTML = '';
+            }
+          }
+
+          if (chkStrict) chkStrict.onchange = hitungFilterDuplikat;
+
           function bacaFiles(fileList) {
             var arr = Array.from(fileList || []);
             if (!arr.length) return;
-            showToast('Membaca ' + arr.length + ' file realisasi...', '');
+            showToast('Membaca & memeriksa data ganda pada ' + arr.length + ' file...', '');
             Promise.all(arr.map(w.ExcelTool.parseRealisasiFile)).then(function (parsed) {
-              PENDING_LRA = parsed;
-              var totRows = parsed.reduce(function (a, x) { return a + x.validRows; }, 0);
-              var totVal = parsed.reduce(function (a, x) { return a + x.totalNilai; }, 0);
-              document.getElementById('previewLraText').innerHTML =
-                '<strong>' + parsed.length + ' file siap diunggah:</strong> ' + fmtNum(totRows) + ' baris valid | Total Nilai: <strong>' + fmtRp(totVal) + '</strong><br/>' +
-                parsed.map(function (p) {
-                  return '&bull; <strong>' + esc(p.fileName) + '</strong> (' + esc(p.periode) + '): ' + fmtNum(p.validRows) + ' baris, ' + fmtRp(p.totalNilai);
-                }).join('<br/>');
+              // Cek duplikat ke Supabase untuk tiap file secara paralel
+              return Promise.all(parsed.map(function (p) {
+                var fpSet = new Set();
+                p.rows.forEach(function (r) { if (String(r[3] || '').trim()) fpSet.add(buatFp(r)); });
+                return w.T('lra.checkDuplicates', { fileName: p.fileName, fingerprints: Array.from(fpSet) }, { diam: true })
+                  .then(function (dbMap) { p.dbDupMap = dbMap || {}; return p; }, function () { p.dbDupMap = {}; return p; });
+              }));
+            }).then(function (checked) {
+              PENDING_LRA = checked;
+              if (chkStrict) chkStrict.checked = false;
+              hitungFilterDuplikat();
               document.getElementById('previewLraBox').classList.remove('hidden');
             }, function (e) { showToast('Gagal baca file: ' + e.message, 'err'); });
           }
@@ -3347,25 +3550,30 @@ window.IKON = (function () {
 
           document.getElementById('btnKirimLra').onclick = function () {
             if (!PENDING_LRA || !PENDING_LRA.length) return;
+            var list = PENDING_LRA.filter(function (x) { return x.cleanRows && x.cleanRows.length > 0; });
+            if (!list.length) {
+              showToast('Semua baris pada file tersebut merupakan data ganda yang sudah ada di database.', 'err');
+              return;
+            }
             var btn = document.getElementById('btnKirimLra');
             btn.disabled = true;
-            var list = PENDING_LRA.slice();
             var chain = Promise.resolve();
             var CHUNK = 500;
 
             list.forEach(function (item, fIdx) {
+              var rowsToSend = item.cleanRows;
               chain = chain.then(function () {
-                showToast('Mengirim ' + item.fileName + ' (' + (fIdx + 1) + '/' + list.length + ')...', '');
+                showToast('Mengirim ' + item.fileName + ' (' + fmtNum(rowsToSend.length) + ' baris bersih)...', '');
                 return w.T('lra.uploadStart', {
                   fileName: item.fileName, periode: item.periode,
-                  validRows: item.validRows, totalNilai: item.totalNilai
+                  validRows: rowsToSend.length, totalNilai: item.cleanVal
                 });
               }).then(function (metaLra) {
-                var totalChunks = Math.max(1, Math.ceil(item.rows.length / CHUNK));
+                var totalChunks = Math.max(1, Math.ceil(rowsToSend.length / CHUNK));
                 var cChain = Promise.resolve();
                 for (var c = 0; c < totalChunks; c++) {
                   (function (ci) {
-                    var slice = item.rows.slice(ci * CHUNK, (ci + 1) * CHUNK);
+                    var slice = rowsToSend.slice(ci * CHUNK, (ci + 1) * CHUNK);
                     var isLastFile = (fIdx === list.length - 1);
                     var isLastChunk = (ci === totalChunks - 1);
                     cChain = cChain.then(function () {
@@ -3390,13 +3598,57 @@ window.IKON = (function () {
               PENDING_LRA = null;
               inpFile.value = '';
               document.getElementById('previewLraBox').classList.add('hidden');
-              showToast('Seluruh file realisasi berhasil disimpan & dicocokkan dengan APBD Aktif!', 'ok');
+              showToast('Data bersih berhasil disimpan & dicocokkan dengan APBD Aktif!', 'ok');
               st.page = 1;
               w.Router.muatUlang();
             }, function (err) {
               btn.disabled = false;
               showToast('Gagal upload LRA: ' + err.message, 'err');
             });
+          };
+
+          document.getElementById('btnAuditDupLra').onclick = function () {
+            var btn = this; btn.disabled = true;
+            w.Q('lra.findDuplicates', {}, { paksa: true }).then(function (res) {
+              btn.disabled = false;
+              var antar = res.antarFile || [];
+              var dalam = res.dalamFile || [];
+              var body =
+                '<div style="margin-bottom:12px">' +
+                '<span class="badge ' + (res.antarFileCount > 0 ? 'b-danger' : 'b-ok') + '">Ganda Antar-File: ' + fmtNum(res.antarFileCount) + ' kelompok</span> ' +
+                '<span class="badge b-warn">Berulang Dalam 1 File: ' + fmtNum(res.dalamFileCount) + ' kelompok</span></div>';
+
+              if (antar.length) {
+                body += '<div style="font-weight:700;margin-bottom:6px;color:var(--c-danger-text)">Duplikat Antar-File (SP2D + Rekening + Nilai Sama):</div>' +
+                  '<div style="max-height:190px;overflow-y:auto;font-size:12px;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:10px">' +
+                  antar.map(function (x) {
+                    return '<div style="padding:5px 0;border-bottom:1px solid var(--row-border)"><strong>' + esc(x.namaSkpd) + '</strong><br/>' +
+                      '<span class="mono">' + esc(x.nomorSp2d) + '</span> | Rek <span class="mono">' + esc(x.kodeRek) + '</span> | <strong>' + fmtRp(x.nilai) + '</strong><br/>' +
+                      '<span class="muted">' + x.jmlBaris + 'x di file: ' + esc((x.files || []).join(', ')) + '</span></div>';
+                  }).join('') + '</div>';
+              } else {
+                body += '<p style="color:var(--c-ok-text)">Tidak ditemukan data ganda antar-file di database.</p>';
+              }
+              if (dalam.length) {
+                body += '<div class="muted" style="font-size:12px">Info: ' + fmtNum(res.dalamFileCount) + ' kelompok berulang di dalam 1 file yang sama (umumnya rincian sah beberapa bulan dalam 1 SP2D, tidak ikut dihapus otomatis).</div>';
+              }
+
+              openModal({
+                title: 'Hasil Audit Data Ganda LRA',
+                html: body,
+                danger: res.antarFileCount > 0,
+                okText: res.antarFileCount > 0 ? 'Bersihkan Duplikat Antar-File' : 'Tutup',
+                cancelText: 'Tutup',
+                onConfirm: function (close) {
+                  if (res.antarFileCount <= 0) { close(); return; }
+                  return w.T('lra.cleanCrossDuplicates', {}).then(function (r) {
+                    close();
+                    showToast(fmtNum(r.deletedRows) + ' baris duplikat antar-file berhasil dibersihkan!', 'ok');
+                    w.Router.muatUlang();
+                  });
+                }
+              });
+            }, function (err) { btn.disabled = false; showToast('Gagal audit duplikat: ' + err.message, 'err'); });
           };
 
           // Hapus per file (Event Delegation via data-aksi & data-id)
@@ -3586,6 +3838,157 @@ window.IKON = (function () {
               showToast('Gagal menetapkan sumber dana: ' + err.message, 'err');
             });
           };
+        });
+      });
+    }
+  });
+
+  // ===========================================================================
+  // HALAMAN 4B: TARIK DATA LRA YANG SUDAH DIBERIKAN SUMBER DANA (EXCEL / CSV)
+  // ===========================================================================
+  w.Router.daftar('tarik', {
+    judul: 'Tarik Data LRA (Ber-Sumber Dana)',
+    sub: 'Unduh seluruh data LRA yang sudah terpetakan Sumber Dananya dalam format Excel (.xlsx) atau CSV (;)',
+    kerangka: 'tabel',
+    muat: function (st) {
+      var p = st || { status: 'FINAL', file: '', skpd: '', sumber: '', q: '' };
+      return [['app.boot', {}], ['lra.tarikSummary', { status: p.status || 'FINAL', file: p.file || '', skpd: p.skpd || '', sumber: p.sumber || '', q: p.q || '' }]];
+    },
+    render: function (ctx) {
+      var st = w.Router.state('tarik', { status: 'FINAL', file: '', skpd: '', sumber: '', q: '' });
+      return Promise.all([
+        pastikanBoot(),
+        w.Q('lra.tarikSummary', { status: st.status, file: st.file, skpd: st.skpd, sumber: st.sumber, q: st.q })
+      ]).then(function (arr) {
+        if (ctx.basi()) return;
+        var b = arr[0], sum = arr[1] || { total: 0, sumNilai: 0, uniqueSp2d: 0, preview: [] };
+
+        var fileOpts = (b.lraFiles || []).map(function (f) {
+          return '<option value="' + esc(f.fileName) + '"' + (st.file === f.fileName ? ' selected' : '') + '>' + esc(f.fileName) + '</option>';
+        }).join('');
+
+        var prevRows = (sum.preview || []).map(function (r) {
+          var badge = r.statusSumber === 'FINAL' ? '<span class="badge b-ok">FINAL</span>'
+            : (r.statusSumber === 'MULTI' ? '<span class="badge b-warn">MULTI</span>' : '<span class="badge b-danger">UNMATCHED</span>');
+          return '<tr>' +
+            '<td class="wrap-text"><strong>' + esc(r.namaSkpd) + '</strong></td>' +
+            '<td class="mono">' + esc(r.kodeSkpd) + '</td>' +
+            '<td class="mono">' + esc(r.noSp2d) + '</td>' +
+            '<td class="mono wrap-text">' + esc(r.nomorSp2d) + '</td>' +
+            '<td style="white-space:nowrap">' + esc(r.tanggalSp2d) + '</td>' +
+            '<td class="mono">' + esc(r.kodeSubKeg) + '</td>' +
+            '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kodeRek) + '</td>' +
+            '<td class="wrap-text">' + badge + '<div style="margin-top:4px;font-size:12px">' + esc(r.sumberDana) + '</div></td>' +
+            '<td class="num" style="font-weight:700">' + fmtRp(r.nilai) + '</td></tr>';
+        }).join('');
+
+        ctx.el.innerHTML =
+          '<div class="grid-3" style="margin-bottom:16px">' +
+          '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Baris Siap Ditarik</span><span class="kpi-icon indigo">' + w.IKON('lra', 16) + '</span></div>' +
+          '<div class="kpi-val">' + fmtNum(sum.total) + ' Baris</div><div class="kpi-foot"><span>Status: ' + esc(st.status === 'FINAL' ? 'Sudah 1 Sumber Dana' : st.status) + '</span></div></div>' +
+          '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Nilai Realisasi</span><span class="kpi-icon emerald">' + w.IKON('wallet', 16) + '</span></div>' +
+          '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(sum.sumNilai) + '</div><div class="kpi-foot"><span>100% seluruh baris hasil filter</span></div></div>' +
+          '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Jumlah SP2D Unik</span><span class="kpi-icon sky">' + w.IKON('check', 16) + '</span></div>' +
+          '<div class="kpi-val">' + fmtNum(sum.uniqueSp2d) + ' SP2D</div><div class="kpi-foot"><span>9 kolom ringkas siap olah</span></div></div>' +
+          '</div>' +
+
+          '<div class="card">' +
+          '<div class="card-head">' +
+          '<div><h3 class="card-title">' + w.IKON('download', 17) + ' Filter &amp; Tarik Data LRA Ber-Sumber Dana</h3>' +
+          '<div class="muted">Menarik seluruh data dari Supabase tanpa terpotong batas 1.000 baris.</div></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-ok" id="btnTarikXlsx"' + (sum.total === 0 ? ' disabled' : '') + '>' + w.IKON('download', 15) + ' Download Excel (.xlsx)</button>' +
+          '<button type="button" class="btn btn-primary" id="btnTarikCsv"' + (sum.total === 0 ? ' disabled' : '') + '>' + w.IKON('download', 15) + ' Download CSV (;)</button>' +
+          '</div></div>' +
+
+          '<div class="grid-4" style="margin-bottom:12px">' +
+          '<div class="field"><label for="trkSt">Status Sumber Dana</label><select id="trkSt" class="input">' +
+          '<option value="FINAL"' + (st.status === 'FINAL' ? ' selected' : '') + '>Hanya FINAL (Sudah 1 Sumber Dana)</option>' +
+          '<option value="ALL"' + (st.status === 'ALL' ? ' selected' : '') + '>Semua Status (Termasuk Multi)</option>' +
+          '<option value="MULTI"' + (st.status === 'MULTI' ? ' selected' : '') + '>Hanya MULTI (Belum Dipilih)</option>' +
+          '<option value="UNMATCHED"' + (st.status === 'UNMATCHED' ? ' selected' : '') + '>Tidak Ditemukan di APBD</option></select></div>' +
+          '<div class="field"><label for="trkFile">Filter File LRA</label><select id="trkFile" class="input"><option value="">Semua File LRA</option>' + fileOpts + '</select></div>' +
+          '<div class="field"><label>Filter SKPD</label><div id="trkSkpdCombo"></div></div>' +
+          '<div class="field"><label>Filter Sumber Dana</label><div id="trkSdCombo"></div></div>' +
+          '</div>' +
+          '<div class="field" style="margin-bottom:14px"><label for="trkQ">Cari Tambahan (Nomor SP2D / Kode Rekening)</label>' +
+          '<input id="trkQ" class="input" type="text" value="' + esc(st.q) + '" placeholder="Opsional: ketik potongan Nomor SP2D atau Kode Rekening..." /></div>' +
+
+          '<div id="trkProgBox" class="alert-box ok hidden" style="margin-bottom:12px"></div>' +
+
+          '<div class="muted" style="margin-bottom:8px;font-weight:700;text-transform:uppercase">Pratinjau 20 Baris Pertama dari ' + fmtNum(sum.total) + ' Baris:</div>' +
+          '<div class="table-wrap"><table><thead><tr>' +
+          '<th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th><th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th><th>Sumber Dana</th><th class="num">Nilai</th>' +
+          '</tr></thead><tbody>' +
+          (prevRows || '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Tidak ada data LRA yang cocok dengan filter ini.</td></tr>') +
+          '</tbody></table></div></div>';
+
+        ctx.nanti(function () {
+          document.getElementById('trkSt').onchange = function () { st.status = this.value; w.Router.muatUlang(); };
+          document.getElementById('trkFile').onchange = function () { st.file = this.value; w.Router.muatUlang(); };
+          buatCombobox(document.getElementById('trkSkpdCombo'), {
+            items: (b.skpdList || []).map(function (s) { return { value: s.kode, label: s.nama, sub: s.kode }; }),
+            value: st.skpd, allowEmpty: true,
+            emptyLabel: 'Semua SKPD (' + (b.skpdList ? b.skpdList.length : 0) + ')',
+            placeholder: 'Ketik / pilih SKPD...',
+            onChange: function (val) { st.skpd = val; w.Router.muatUlang(); }
+          });
+          buatCombobox(document.getElementById('trkSdCombo'), {
+            items: (b.sumberList || []).map(function (s) { return { value: s, label: s }; }),
+            value: st.sumber, allowEmpty: true,
+            emptyLabel: 'Semua Sumber Dana (' + (b.sumberList ? b.sumberList.length : 0) + ')',
+            placeholder: 'Ketik / pilih Sumber Dana...',
+            onChange: function (val) { st.sumber = val; w.Router.muatUlang(); }
+          });
+          document.getElementById('trkQ').oninput = w.debounce(function () { st.q = document.getElementById('trkQ').value; w.Router.muatUlang(); }, 320);
+
+          function jalankanTarik(format) {
+            var bx = document.getElementById('btnTarikXlsx');
+            var bc = document.getElementById('btnTarikCsv');
+            var pb = document.getElementById('trkProgBox');
+            bx.disabled = true; bc.disabled = true;
+            pb.classList.remove('hidden');
+            pb.textContent = 'Menarik data dari Supabase: 0 / ' + fmtNum(sum.total) + ' baris...';
+
+            w.T('lra.tarikAll', {
+              status: st.status, file: st.file, skpd: st.skpd, sumber: st.sumber, q: st.q,
+              onProgress: function (n) {
+                pb.textContent = 'Menarik data dari Supabase: ' + fmtNum(n) + ' / ' + fmtNum(sum.total) + ' baris...';
+              }
+            }).then(function (rows) {
+              bx.disabled = false; bc.disabled = false;
+              pb.classList.add('hidden');
+              if (!rows || !rows.length) { showToast('Tidak ada data untuk ditarik.', 'err'); return; }
+              var mapped = rows.map(function (r) {
+                return {
+                  'Nama SKPD': r.nama_skpd,
+                  'Kode SKPD': r.kode_skpd,
+                  'No. SP2D': r.no_sp2d,
+                  'Nomor SP2D': r.nomor_sp2d,
+                  'Tanggal SP2D': r.tanggal_sp2d,
+                  'Kode Sub Kegiatan': r.kode_sub_keg,
+                  'Kode Rekening': r.kode_rek,
+                  'Sumber Dana': r.sumber_dana,
+                  'Nilai': Number(r.nilai) || 0
+                };
+              });
+              var tgl = new Date().toISOString().slice(0, 10);
+              var labelSt = st.status === 'FINAL' ? 'FINAL' : st.status;
+              if (format === 'csv') {
+                w.ExcelTool.exportCsvSemicolon(mapped, 'LRA_SumberDana_' + labelSt + '_' + tgl + '.csv');
+              } else {
+                w.ExcelTool.exportJsonToXlsx(mapped, 'LRA_SumberDana', 'LRA_SumberDana_' + labelSt + '_' + tgl + '.xlsx');
+              }
+              showToast('Berhasil menarik ' + fmtNum(mapped.length) + ' baris LRA ber-Sumber Dana!', 'ok');
+            }, function (err) {
+              bx.disabled = false; bc.disabled = false;
+              pb.classList.add('hidden');
+              showToast('Gagal menarik data: ' + err.message, 'err');
+            });
+          }
+
+          document.getElementById('btnTarikXlsx').onclick = function () { jalankanTarik('xlsx'); };
+          document.getElementById('btnTarikCsv').onclick = function () { jalankanTarik('csv'); };
         });
       });
     }
