@@ -1461,7 +1461,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.6.0',
+      APP_VERSION: '3.6.1',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -2113,7 +2113,8 @@
         if (action === 'laporan.realisasi') {
           return sb.rpc('rpc_laporan_realisasi', {
             p_skpd: p.skpd || '',
-            p_only_realized: p.onlyRealized !== false,
+            p_sumber: p.sumber || '',
+            p_only_realized: !!p.onlyRealized,
             p_q: p.q || ''
           }).then(unwrap);
         }
@@ -6594,19 +6595,19 @@
 
       w.Router.daftar('laporan', {
         judul: 'Laporan Realisasi (APBD + LRA)',
-        sub: 'Laporan Realisasi 10 kolom resmi (Program, Kegiatan, Sub Kegiatan & Rekening dari APBD; Realisasi dari LRA) — Khusus Admin',
+        sub: 'Laporan Realisasi 12 kolom resmi khusus 1 Sumber Dana (tampil seluruh APBD termasuk Realisasi Rp 0) — Khusus Admin',
         kerangka: 'tabel',
         muat: function () { return [['app.boot', {}]]; },
         render: function (ctx) {
           if (!w.API.isAdmin()) return renderAksesDitolakAdmin(ctx, 'Laporan Realisasi');
-          var st = w.Router.state('laporan', { skpd: '', onlyRealized: true, q: '', page: 1 });
+          var st = w.Router.state('laporan', { skpd: '', sumber: '', onlyRealized: false, q: '', page: 1 });
           return Promise.all([
             pastikanBoot(),
-            w.Q('laporan.realisasi', { skpd: st.skpd, onlyRealized: st.onlyRealized, q: st.q })
+            w.Q('laporan.realisasi', { skpd: st.skpd, sumber: st.sumber, onlyRealized: !!st.onlyRealized, q: st.q })
           ]).then(function (arr) {
             if (ctx.basi()) return;
             var b = arr[0] || {};
-            var lap = arr[1] || { totalRows: 0, totalRealisasi: 0, missingProgKegCount: 0, items: [] };
+            var lap = arr[1] || { totalRows: 0, totalRealisasi: 0, missingProgKegCount: 0, excludedMultiRows: 0, excludedMultiNilai: 0, items: [] };
             var items = lap.items || [];
             var skpdLabel = 'Semua SKPD';
             if (st.skpd && b.skpdList) {
@@ -6625,6 +6626,7 @@
             var rowsHtml = pageItems.map(function (r) {
               return '<tr>' +
                 '<td class="mono" style="text-align:center">' + fmtNum(r.no) + '</td>' +
+                '<td class="wrap-text"><strong>' + esc(r.namaSkpd || '-') + '</strong></td>' +
                 '<td class="mono">' + esc(r.kodeProgram || '-') + '</td>' +
                 '<td class="wrap-text">' + esc(r.namaProgram || '-') + '</td>' +
                 '<td class="mono">' + esc(r.kodeKegiatan || '-') + '</td>' +
@@ -6633,53 +6635,63 @@
                 '<td class="wrap-text">' + esc(r.namaSubKeg || '-') + '</td>' +
                 '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kodeRek || '-') + '</td>' +
                 '<td class="wrap-text">' + esc(r.namaRek || '-') + '</td>' +
+                '<td class="wrap-text"><span class="badge b-ok" style="font-size:11px">' + esc(r.sumberDana || '-') + '</span></td>' +
                 '<td class="num" style="font-weight:700;color:' + (Number(r.realisasi) > 0 ? 'var(--c-ok-text)' : 'var(--text-muted)') + '">' + fmtRp(r.realisasi) + '</td>' +
                 '</tr>';
             }).join('');
 
             var missingBanner = (lap.missingProgKegCount > 0 && tahapId)
               ? ('<div class="alert-box warn" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
-                '<div><strong>Nama Program &amp; Nama Kegiatan belum terisi pada ' + fmtNum(lap.missingProgKegCount) + ' baris</strong> (karena APBD diunggah sebelum versi <code>v3.6.0</code>). Klik tombol di samping untuk melengkapinya langsung dari file Excel APBD <strong>tanpa menghapus data LRA</strong>.</div>' +
+                '<div><strong>Nama Program &amp; Nama Kegiatan belum terisi pada ' + fmtNum(lap.missingProgKegCount) + ' baris</strong> (karena APBD diunggah sebelum <code>v3.6.0</code>). Klik tombol di samping &amp; pilih file Excel APBD Anda 1 kali untuk melengkapi 100% <strong>tanpa menghapus data LRA</strong>.</div>' +
                 '<label class="btn btn-primary btn-sm" style="cursor:pointer;white-space:nowrap">' + w.IKON('upload', 14) + ' Lengkapi dari Excel APBD' +
                 '<input id="inpPatchProgKeg" type="file" accept=".xlsx,.xls" style="display:none" /></label>' +
                 '</div>')
               : '';
 
+            var multiInfoBanner = (lap.excludedMultiRows > 0)
+              ? ('<div class="alert-box info" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
+                '<div><strong>Filter Ketat 1 Sumber Dana Aktif:</strong> Terdapat <strong>' + fmtNum(lap.excludedMultiRows) + ' transaksi LRA Multi Sumber</strong> (' + fmtRp(lap.excludedMultiNilai) + ') yang <strong>tidak dimasukkan</strong> ke laporan ini sampai ditetapkan menjadi 1 Sumber Dana.</div>' +
+                '<a href="#/multi" class="btn btn-outline btn-sm" style="white-space:nowrap">' + w.IKON('multi', 14) + ' Atur Multi Sumber</a>' +
+                '</div>')
+              : '';
+
             ctx.el.innerHTML =
               '<div class="grid-3" style="margin-bottom:16px">' +
-              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Baris Laporan Realisasi</span><span class="kpi-icon indigo">' + w.IKON('report', 16) + '</span></div>' +
-              '<div class="kpi-val">' + fmtNum(lap.totalRows) + ' Rekening</div><div class="kpi-foot"><span>' + (st.onlyRealized ? 'Hanya yang sudah terealisasi' : 'Seluruh rekening APBD Aktif') + '</span></div></div>' +
-              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Realisasi Terfilter</span><span class="kpi-icon emerald">' + w.IKON('wallet', 16) + '</span></div>' +
-              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(lap.totalRealisasi) + '</div><div class="kpi-foot"><span>Sumber LRA • Tahap: ' + esc(tahapAktif) + '</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Baris Laporan (1 Sumber Dana)</span><span class="kpi-icon indigo">' + w.IKON('report', 16) + '</span></div>' +
+              '<div class="kpi-val">' + fmtNum(lap.totalRows) + ' Baris</div><div class="kpi-foot"><span>' + (st.onlyRealized ? 'Hanya yang sudah terealisasi (> 0)' : 'Seluruh APBD 1 Sumber Dana (termasuk Rp 0)') + '</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Realisasi (FINAL)</span><span class="kpi-icon emerald">' + w.IKON('wallet', 16) + '</span></div>' +
+              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(lap.totalRealisasi) + '</div><div class="kpi-foot"><span>Khusus 1 Sumber Dana • Tahap: ' + esc(tahapAktif) + '</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">SKPD Terpilih</span><span class="kpi-icon sky">' + w.IKON('apbd', 16) + '</span></div>' +
-              '<div class="kpi-val" style="font-size:15px;line-height:1.35">' + esc(skpdLabel) + '</div><div class="kpi-foot"><span>10 Kolom Baku Siap Download Excel</span></div></div>' +
+              '<div class="kpi-val" style="font-size:15px;line-height:1.35">' + esc(skpdLabel) + '</div><div class="kpi-foot"><span>12 Kolom Baku Siap Download Excel</span></div></div>' +
               '</div>' +
 
               missingBanner +
+              multiInfoBanner +
 
               '<div class="card">' +
               '<div class="card-head">' +
-              '<div><h3 class="card-title">' + w.IKON('report', 17) + ' Laporan Realisasi (APBD + LRA)</h3>' +
-              '<div class="muted">Kolom Program, Kegiatan, Sub Kegiatan &amp; Rekening diambil dari APBD Aktif; Realisasi dari LRA.</div></div>' +
+              '<div><h3 class="card-title">' + w.IKON('report', 17) + ' Laporan Realisasi 12 Kolom (APBD + LRA)</h3>' +
+              '<div class="muted">Khusus 1 Sumber Dana (FINAL/Tunggal). Realisasi Multi Sumber otomatis dikecualikan; Realisasi Rp 0 tetap tampil.</div></div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
               '<button type="button" class="btn btn-ok" id="btnExpLapXlsx"' + (items.length === 0 ? ' disabled' : '') + '>' + w.IKON('download', 15) + ' Download Excel (.xlsx)</button>' +
               '</div></div>' +
 
-              '<div class="grid-2" style="margin-bottom:10px">' +
-              '<div class="field"><label>Filter SKPD (Download Per SKPD / Semua SKPD)</label><div id="lapSkpdCombo"></div></div>' +
-              '<div class="field"><label for="lapQ">Cari Program / Kegiatan / Sub Kegiatan / Rekening</label>' +
-              '<input id="lapQ" class="input" type="search" value="' + esc(st.q) + '" placeholder="Ketik kode atau nama program/kegiatan/rekening..." /></div>' +
+              '<div class="grid-3" style="margin-bottom:10px">' +
+              '<div class="field"><label>Filter SKPD (Per SKPD / Semua SKPD)</label><div id="lapSkpdCombo"></div></div>' +
+              '<div class="field"><label>Filter Sumber Dana</label><div id="lapSdCombo"></div></div>' +
+              '<div class="field"><label for="lapQ">Cari Program / Kegiatan / Rekening</label>' +
+              '<input id="lapQ" class="input" type="search" value="' + esc(st.q) + '" placeholder="Ketik kode atau nama..." /></div>' +
               '</div>' +
 
               '<label style="display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">' +
-              '<input type="checkbox" id="chkLapAllApbd"' + (!st.onlyRealized ? ' checked' : '') + ' /> ' +
-              '<span>Tampilkan juga rekening APBD yang belum terealisasi (Realisasi Rp 0)</span></label>' +
+              '<input type="checkbox" id="chkLapOnlyReal"' + (st.onlyRealized ? ' checked' : '') + ' /> ' +
+              '<span>Hanya tampilkan yang sudah ada Realisasi (sembunyikan Realisasi Rp 0)</span></label>' +
 
               '<div class="table-wrap"><table><thead><tr>' +
-              '<th style="text-align:center">No</th><th>Kode Program</th><th>Nama Program</th><th>Kode Kegiatan</th><th>Nama Kegiatan</th>' +
-              '<th>Kode Sub Kegiatan</th><th>Nama Sub Kegiatan</th><th>Kode Rekening</th><th>Nama Rekening</th><th class="num">Realisasi</th>' +
+              '<th style="text-align:center">No</th><th>SKPD</th><th>Kode Program</th><th>Nama Program</th><th>Kode Kegiatan</th><th>Nama Kegiatan</th>' +
+              '<th>Kode Sub Kegiatan</th><th>Nama Sub Kegiatan</th><th>Kode Rekening</th><th>Nama Rekening</th><th>Sumber Dana</th><th class="num">Realisasi</th>' +
               '</tr></thead><tbody>' +
-              (rowsHtml || '<tr><td colspan="10" class="muted" style="text-align:center;padding:24px">Belum ada data laporan realisasi untuk filter ini.</td></tr>') +
+              (rowsHtml || '<tr><td colspan="12" class="muted" style="text-align:center;padding:24px">Belum ada data laporan realisasi untuk filter ini.</td></tr>') +
               '</tbody></table></div>' +
 
               '<div class="pager"><span class="muted">Menampilkan ' + fmtNum(items.length ? startIdx + 1 : 0) + '–' + fmtNum(Math.min(startIdx + PER_PAGE, items.length)) + ' dari ' + fmtNum(items.length) + ' baris</span>' +
@@ -6698,14 +6710,23 @@
                 onChange: function (val) { st.skpd = val; st.page = 1; w.Router.muatUlang(); }
               });
 
+              buatCombobox(document.getElementById('lapSdCombo'), {
+                items: (b.sumberList || []).map(function (s) { return { value: s, label: s }; }),
+                value: st.sumber,
+                allowEmpty: true,
+                emptyLabel: 'Semua Sumber Dana (' + (b.sumberList ? b.sumberList.length : 0) + ')',
+                placeholder: 'Ketik / pilih Sumber Dana...',
+                onChange: function (val) { st.sumber = val; st.page = 1; w.Router.muatUlang(); }
+              });
+
               document.getElementById('lapQ').oninput = w.debounce(function () {
                 st.q = document.getElementById('lapQ').value;
                 st.page = 1;
                 w.Router.muatUlang();
               }, 320);
 
-              document.getElementById('chkLapAllApbd').onchange = function () {
-                st.onlyRealized = !this.checked;
+              document.getElementById('chkLapOnlyReal').onchange = function () {
+                st.onlyRealized = this.checked;
                 st.page = 1;
                 w.Router.muatUlang();
               };
@@ -6745,6 +6766,7 @@
                   var out = items.map(function (r, idx) {
                     return {
                       'No': idx + 1,
+                      'SKPD': r.namaSkpd || '',
                       'Kode Program': r.kodeProgram || '',
                       'Nama Program': r.namaProgram || '',
                       'Kode Kegiatan': r.kodeKegiatan || '',
@@ -6753,13 +6775,14 @@
                       'Nama Sub Kegiatan': r.namaSubKeg || '',
                       'Kode Rekening': r.kodeRek || '',
                       'Nama Rekening': r.namaRek || '',
+                      'Sumber Dana': r.sumberDana || '',
                       'Realisasi': Number(r.realisasi) || 0
                     };
                   });
                   var slugSkpd = skpdLabel.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'SEMUA_SKPD';
                   var tgl = new Date().toISOString().slice(0, 10);
                   w.ExcelTool.exportJsonToXlsx(out, 'Laporan_Realisasi', 'Laporan_Realisasi_' + slugSkpd + '_' + tgl + '.xlsx');
-                  showToast('Laporan Realisasi (' + fmtNum(out.length) + ' baris) berhasil diunduh!', 'ok');
+                  showToast('Laporan Realisasi 12 kolom (' + fmtNum(out.length) + ' baris) berhasil diunduh!', 'ok');
                 } catch (e) { showToast('Gagal unduh Excel: ' + e.message, 'err'); }
               };
             });
