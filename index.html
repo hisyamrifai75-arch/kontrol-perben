@@ -1461,7 +1461,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.3.1',
+      APP_VERSION: '3.4.0',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -1785,6 +1785,25 @@
             });
             var ins = objs.length ? sb.from('lra_data').insert(objs).then(unwrap) : Promise.resolve();
             return ins.then(function () {
+              var txList = p.txMappings || [];
+              if (!txList.length) return;
+              // Deduplikasi berdasarkan kunci agar tidak bentrok dalam 1 perintah upsert
+              var txMap = {};
+              txList.forEach(function (t) {
+                if (t && t.kunci && t.sumberTerpilih) {
+                  txMap[t.kunci] = {
+                    tipe: 'TX',
+                    kunci: String(t.kunci),
+                    sumber_terpilih: String(t.sumberTerpilih).trim(),
+                    updated_at: new Date().toISOString(),
+                    petugas: String(t.petugas || 'Auto SP2D PDF')
+                  };
+                }
+              });
+              var txRows = Object.keys(txMap).map(function (k) { return txMap[k]; });
+              if (!txRows.length) return;
+              return sb.from('map_sumber').upsert(txRows, { onConflict: 'tipe,kunci' }).then(unwrap);
+            }).then(function () {
               if (p.isLast) return sb.rpc('rpc_sync_lra_sumber').then(unwrap);
             }).then(function (stats) { return { written: objs.length, stats: stats || null }; });
           });
@@ -1895,6 +1914,67 @@
             });
           });
           return ch.then(function () { return merged; });
+        }
+
+        if (action === 'lra.checkSp2dExists') {
+          var list = (p.nomorList || []).map(function (s) { return String(s || '').trim(); }).filter(Boolean);
+          list = Array.from(new Set(list));
+          if (!list.length) return Promise.resolve({});
+          var chunksSp = [];
+          for (var si = 0; si < list.length; si += 500) chunksSp.push(list.slice(si, si + 500));
+          var resMap = {};
+          var chSp = Promise.resolve();
+          chunksSp.forEach(function (part) {
+            chSp = chSp.then(function () {
+              return sb.rpc('rpc_check_sp2d_exists', { p_nomor_list: part }).then(unwrap).catch(function () {
+                // Fallback aman bila SQL rpc_check_sp2d_exists belum dijalankan
+                return sb.from('lra_data').select('nomor_sp2d').in('nomor_sp2d', part).then(unwrap).then(function (rows) {
+                  var fb = {};
+                  (rows || []).forEach(function (r) {
+                    var nm = String(r.nomor_sp2d || '').trim();
+                    if (!nm) return;
+                    if (!fb[nm]) fb[nm] = { count: 0, files: ['Data LRA'] };
+                    fb[nm].count++;
+                  });
+                  return fb;
+                });
+              });
+            }).then(function (obj) {
+              if (obj) Object.keys(obj).forEach(function (k) { resMap[k] = obj[k]; });
+            });
+          });
+          return chSp.then(function () { return resMap; });
+        }
+
+        if (action === 'apbd.lookupKeys') {
+          var keys = Array.from(new Set((p.keys || []).map(function (k) { return String(k || '').trim(); }).filter(Boolean)));
+          var tahapId = p.tahapId || '';
+          if (!keys.length || !tahapId) return Promise.resolve({});
+          var chunksAp = [];
+          for (var ai = 0; ai < keys.length; ai += 200) chunksAp.push(keys.slice(ai, ai + 200));
+          var apMap = {};
+          var chAp = Promise.resolve();
+          chunksAp.forEach(function (part) {
+            chAp = chAp.then(function () {
+              return sb.from('apbd_rekening')
+                .select('key_rek, sumber_dana, rincian_sumber')
+                .eq('tahap_id', tahapId)
+                .in('key_rek', part)
+                .then(unwrap);
+            }).then(function (rows) {
+              (rows || []).forEach(function (r) {
+                var arr = Array.isArray(r.rincian_sumber) ? r.rincian_sumber.slice() : [];
+                arr.sort(function (a, b) { return (Number(b.p) || 0) - (Number(a.p) || 0); });
+                var kand = arr.filter(function (x) { return (Number(x.p) || 0) > 0 && String(x.s || '').trim() !== ''; })
+                  .map(function (x) { return String(x.s).trim(); });
+                if (!kand.length && r.sumber_dana) {
+                  kand = String(r.sumber_dana).split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+                }
+                apMap[r.key_rek] = kand;
+              });
+            });
+          });
+          return chAp.then(function () { return apMap; });
         }
 
         if (action === 'lra.findDuplicates') {
@@ -2800,7 +2880,7 @@
       // Daftarkan seluruh aksi baca ke lapisan Turbo2 (boleh diulang otomatis & digabung batch)
       w.aksiBaca(
         'app.boot apbd.subKegList apbd.rekList apbd.quickSearch apbd.cekRekening ' +
-        'lra.list lra.multiList lra.findDuplicates lra.tarikSummary rekap.list log.list log.nextId'
+        'apbd.lookupKeys lra.checkSp2dExists lra.list lra.multiList lra.findDuplicates lra.tarikSummary rekap.list log.list log.nextId'
       );
 
       var BOOT = null;
@@ -3983,7 +4063,37 @@
         return '';
       }
 
-      function sp2dParse(rawText, fileName, extraSkpdList) {
+      function sp2dCleanSumberNama(raw, extraSumberList) {
+        var s = String(raw || '').replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+        s = s.replace(/\s*(?:RP\.?|IDR)\s*[0-9].*$/i, '').trim();
+        s = s.replace(/\s*\b(?:Jumlah|Total)\b.*$/i, '').trim();
+        if (!s || /^[-–—.:\s]+$/.test(s)) return '';
+        // Buang awalan kode klasifikasi Sumber Dana (mis. "1.2.01.08 - ")
+        s = s.replace(/^\d+(?:\.\d+)+\s*[-–—:]\s*/, '').trim();
+        if (!s || /^[-–—.:\s]+$/.test(s)) return '';
+
+        if (extraSumberList && extraSumberList.length) {
+          var low = s.toLowerCase();
+          for (var i = 0; i < extraSumberList.length; i++) {
+            var cand = String(extraSumberList[i] || '').trim();
+            if (cand && cand.toLowerCase() === low) return cand;
+          }
+          var norm = low.replace(/\s+/g, ' ');
+          for (var j = 0; j < extraSumberList.length; j++) {
+            var cand2 = String(extraSumberList[j] || '').trim();
+            if (cand2 && cand2.toLowerCase().replace(/\s+/g, ' ') === norm) return cand2;
+          }
+        }
+        return s;
+      }
+
+      function sp2dExtractSumberChunk(chunk, extraSumberList) {
+        var m = String(chunk || '').match(/Sumber\s*Dana\s*:\s*([\s\S]*?)(?=(?:\n\s*(?:RP\.?|IDR|Jumlah|Total|\d+\s*$)|$))/i);
+        if (!m || !m[1]) return '';
+        return sp2dCleanSumberNama(m[1], extraSumberList);
+      }
+
+      function sp2dParse(rawText, fileName, extraSkpdList, extraSumberList, fileIdx) {
         var text = sp2dNormalizedText(rawText);
         var tanggalSP2D = sp2dGetTanggal(text);
         var rekeningTujuan = sp2dGetRekeningTujuan(text);
@@ -4047,6 +4157,7 @@
           var to = (i + 1 < accounts.length) ? accounts[i + 1].index : block.length;
           var chunk = block.slice(from, to);
           var nilai = sp2dAccountAmount(chunk);
+          var sumberPdf = sp2dExtractSumberChunk(chunk, extraSumberList);
           if (typeof nilai === 'number' && !isNaN(nilai) && nilai >= 0) {
             result.push({
               skpd: skpd,
@@ -4056,8 +4167,10 @@
               sub: sub,
               kode: kode,
               rekeningTujuan: rekeningTujuan,
+              sumberPdf: sumberPdf,
               nilai: nilai,
-              file: fileName
+              file: fileName,
+              fileIdx: typeof fileIdx === 'number' ? fileIdx : 0
             });
           }
         }
@@ -4074,17 +4187,102 @@
         };
       }
 
-      function sp2dBuildExportRows(rows) {
-        return (rows || []).map(function (r, i) {
+      function sp2dEvalSumberApbd(row, apbdMap) {
+        var keyRek = String(row.kodeSKPD || '').trim() + '|' + String(row.sub || '').trim() + '|' + String(row.kode || '').trim();
+        var kand = (apbdMap && apbdMap[keyRek]) ? apbdMap[keyRek] : [];
+        var sPdf = String(row.sumberPdf || '').trim();
+
+        if (sPdf) {
+          if (!kand.length) {
+            return {
+              code: 'WARN_NO_APBD',
+              isWarning: true,
+              sumberTampil: sPdf,
+              sumberPdf: sPdf,
+              kandidatApbd: [],
+              label: 'WARNING: Rek Tidak di APBD',
+              detail: 'Di SP2D: ' + sPdf + ' | Rekening tidak ditemukan di APBD Aktif'
+            };
+          }
+          var lowPdf = sPdf.toLowerCase();
+          var matched = '';
+          for (var i = 0; i < kand.length; i++) {
+            if (String(kand[i]).trim().toLowerCase() === lowPdf) {
+              matched = String(kand[i]).trim();
+              break;
+            }
+          }
+          if (matched) {
+            return {
+              code: 'COCOK_SP2D_APBD',
+              isWarning: false,
+              sumberTampil: matched,
+              sumberPdf: matched,
+              kandidatApbd: kand,
+              label: 'Cocok SP2D + APBD',
+              detail: 'Terverifikasi cocok dengan APBD Aktif'
+            };
+          }
+          return {
+            code: 'WARN_BEDA_APBD',
+            isWarning: true,
+            sumberTampil: sPdf,
+            sumberPdf: sPdf,
+            kandidatApbd: kand,
+            label: 'WARNING: Beda APBD',
+            detail: 'SP2D: ' + sPdf + ' | APBD Aktif: ' + kand.join(', ')
+          };
+        }
+
+        // PDF SP2D tidak mencantumkan Sumber Dana ("-" atau kosong) -> Fallback APBD Aktif
+        if (kand.length === 1) {
+          return {
+            code: 'AUTO_APBD',
+            isWarning: false,
+            sumberTampil: kand[0],
+            sumberPdf: '',
+            kandidatApbd: kand,
+            label: 'Otomatis APBD',
+            detail: 'Di SP2D kosong (-), otomatis diisi dari APBD Aktif'
+          };
+        }
+        if (kand.length > 1) {
+          return {
+            code: 'MULTI_APBD',
+            isWarning: false,
+            sumberTampil: kand.join(', '),
+            sumberPdf: '',
+            kandidatApbd: kand,
+            label: 'Multi APBD',
+            detail: 'Di SP2D kosong (-), terdapat ' + kand.length + ' kandidat di APBD (atur di Multi Sumber)'
+          };
+        }
+        return {
+          code: 'BELUM_ADA',
+          isWarning: false,
+          sumberTampil: 'Tidak Ditemukan di APBD Aktif',
+          sumberPdf: '',
+          kandidatApbd: [],
+          label: 'Belum Terdeteksi',
+          detail: 'Di SP2D kosong (-) & rekening tidak ditemukan di APBD Aktif'
+        };
+      }
+
+      function sp2dBuildExportRows(annotatedList) {
+        return (annotatedList || []).map(function (it, i) {
+          var r = it.row;
+          var prevNomor = i > 0 ? annotatedList[i - 1].row.nomor : null;
           return [
             r.skpd,
             r.kodeSKPD,
-            (i === 0 || r.nomor !== rows[i - 1].nomor) ? 1 : '',
+            (i === 0 || r.nomor !== prevNomor) ? 1 : '',
             r.nomor,
             r.tanggalSP2D,
             r.sub,
             r.kode,
             r.rekeningTujuan,
+            it.sdEval ? it.sdEval.sumberTampil : (r.sumberPdf || ''),
+            it.sdEval ? (it.sdEval.isWarning ? (it.sdEval.label + ' (' + it.sdEval.detail + ')') : it.sdEval.label) : '',
             r.nilai
           ];
         });
@@ -4123,6 +4321,9 @@
         ensurePdfJs: ensurePdfJs,
         pdfText: sp2dPdfText,
         parseSP2D: sp2dParse,
+        cleanSumberNama: sp2dCleanSumberNama,
+        extractSumberChunk: sp2dExtractSumberChunk,
+        evalSumberApbd: sp2dEvalSumberApbd,
         getTanggalSP2D: sp2dGetTanggal,
         getRekeningTujuan: sp2dGetRekeningTujuan,
         getKodeSKPD: sp2dGetKodeSKPD,
@@ -4139,8 +4340,8 @@
         fileCount: 0,
         warnCount: 0,
         failCount: 0,
-        dbDupMap: {},
-        strictDup: true,
+        existingSp2dMap: {},
+        apbdMap: {},
         batchName: '',
         periode: '',
         q: '',
@@ -4150,11 +4351,11 @@
       };
 
       // ===========================================================================
-      // HALAMAN 2B: UPLOAD SP2D (PDF) -> EKSTRAK & PROSES LANGSUNG KE LRA
+      // HALAMAN 2B: UPLOAD SP2D (PDF) -> EKSTRAK, VALIDASI APBD & SIMPAN KE LRA
       // ===========================================================================
       w.Router.daftar('sp2d', {
         judul: 'Upload SP2D (PDF) ke Realisasi LRA',
-        sub: 'Ekstrak file/folder PDF SP2D secara otomatis, cek data ganda & simpan langsung menjadi Data Realisasi (LRA)',
+        sub: 'Ekstrak PDF SP2D, isi Sumber Dana otomatis dari SP2D + cek silang APBD & eliminasi otomatis Nomor SP2D yang sama',
         kerangka: 'tabel',
         muat: function () { return [['app.boot', {}]]; },
         render: function (ctx) {
@@ -4162,642 +4363,773 @@
             if (ctx.basi()) return;
             b = b || {};
             var tahapAktif = b.tahapAktif ? esc(b.tahapAktif.namaTahap) : 'Belum ada APBD Aktif';
+            var tahapId = b.tahapAktif ? b.tahapAktif.id : '';
 
             ctx.el.innerHTML =
-            '<div class="banner info" style="margin-bottom:14px">' +
-            '<div><strong>Alur 1-Klik: PDF SP2D → LRA Supabase → Sumber Dana APBD Aktif (' + tahapAktif + ')</strong>' +
-            '<div style="font-size:12.5px;margin-top:3px">Pilih file PDF atau 1 folder induk SP2D, klik <strong>Proses Ekstrak PDF</strong>, tinjau pratinjau & hasil cek anti data ganda, lalu klik <strong>Proses & Simpan ke LRA</strong> (atau unduh CSV/Excel arsip).</div></div>' +
-            '</div>' +
+              '<div class="banner info" style="margin-bottom:14px">' +
+              '<div><strong>Alur Pintar SP2D (PDF) → Validasi APBD Aktif (' + tahapAktif + ') → Simpan LRA</strong>' +
+              '<div style="font-size:12.5px;margin-top:3px">1) Sumber Dana diisi otomatis dari teks PDF SP2D & dicocokkan dengan APBD (tampil <strong>Warning</strong> jika tidak ditemukan di APBD; bila SP2D kosong <code>-</code>, otomatis mengambil dari APBD). 2) <strong>Nomor SP2D</strong> yang sudah ada di LRA <strong>otomatis dieliminasi</strong> tanpa mengganggu penyimpanan SP2D baru.</div></div>' +
+              '</div>' +
 
-            '<div class="card" style="margin-bottom:14px">' +
-            '<div class="card-head"><h3>' + w.IKON('pdf', 17) + ' Unggah File atau Folder PDF SP2D</h3>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            '<a href="#/lra" class="btn btn-outline btn-sm">' + w.IKON('lra', 14) + ' Lihat Data Realisasi (LRA)</a>' +
-            '</div></div>' +
+              '<div class="card" style="margin-bottom:14px">' +
+              '<div class="card-head"><h3>' + w.IKON('pdf', 17) + ' Unggah File atau Folder PDF SP2D</h3>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<a href="#/lra" class="btn btn-outline btn-sm">' + w.IKON('lra', 14) + ' Lihat Data Realisasi (LRA)</a>' +
+              '</div></div>' +
 
-            '<div class="dropzone" id="sp2dDropzone" style="text-align:center">' +
-            '<div style="font-weight:700;margin-bottom:6px">Tarik & lepas file PDF SP2D di sini, atau pilih melalui tombol di bawah</div>' +
-            '<div class="muted" style="font-size:12.5px;margin-bottom:14px">Mendukung banyak file PDF sekaligus maupun 1 folder induk beserta seluruh subfolder (Chrome / Edge).</div>' +
-            '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
-            '<label class="btn btn-primary" style="cursor:pointer">' + w.IKON('upload', 15) + ' Pilih File PDF (Multi)' +
-            '<input id="inpSp2dFiles" type="file" accept="application/pdf,.pdf" multiple style="display:none" /></label>' +
-            '<label class="btn btn-outline" style="cursor:pointer">' + w.IKON('pdf', 15) + ' Pilih Folder SP2D (Subfolder)' +
-            '<input id="inpSp2dFolder" type="file" webkitdirectory multiple style="display:none" /></label>' +
-            '</div>' +
-            '<div id="sp2dSelectedInfo" class="banner" style="display:none;margin-top:14px;text-align:left;white-space:pre-line;font-size:12.5px"></div>' +
-            '</div>' +
+              '<div class="dropzone" id="sp2dDropzone" style="text-align:center">' +
+              '<div style="font-weight:700;margin-bottom:6px">Tarik & lepas file PDF SP2D di sini, atau pilih melalui tombol di bawah</div>' +
+              '<div class="muted" style="font-size:12.5px;margin-bottom:14px">Mendukung banyak file PDF sekaligus maupun 1 folder induk beserta seluruh subfolder (Chrome / Edge).</div>' +
+              '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
+              '<label class="btn btn-primary" style="cursor:pointer">' + w.IKON('upload', 15) + ' Pilih File PDF (Multi)' +
+              '<input id="inpSp2dFiles" type="file" accept="application/pdf,.pdf" multiple style="display:none" /></label>' +
+              '<label class="btn btn-outline" style="cursor:pointer">' + w.IKON('pdf', 15) + ' Pilih Folder SP2D (Subfolder)' +
+              '<input id="inpSp2dFolder" type="file" webkitdirectory multiple style="display:none" /></label>' +
+              '</div>' +
+              '<div id="sp2dSelectedInfo" class="banner" style="display:none;margin-top:14px;text-align:left;white-space:pre-line;font-size:12.5px"></div>' +
+              '</div>' +
 
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">' +
-            '<button type="button" class="btn btn-primary" id="btnSp2dProses">' + w.IKON('spark', 15) + ' Proses Ekstrak PDF</button>' +
-            '<button type="button" class="btn btn-outline" id="btnSp2dClear">' + w.IKON('trash', 15) + ' Bersihkan</button>' +
-            '<span id="sp2dStatusText" class="muted" style="font-size:12.5px;margin-left:4px">Siap. Pilih file PDF atau folder SP2D lalu klik Proses Ekstrak PDF.</span>' +
-            '</div>' +
-            '<div id="sp2dProgWrap" class="hidden" style="margin-top:12px">' +
-            '<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px">' +
-            '<span id="sp2dProgLabel" class="muted">Memuat pustaka PDF.js...</span>' +
-            '<strong id="sp2dProgPct" class="mono">0%</strong></div>' +
-            '<div class="prog-track" style="height:8px"><div id="sp2dProgFill" class="prog-fill" style="width:0%"></div></div>' +
-            '</div>' +
-            '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">' +
+              '<button type="button" class="btn btn-primary" id="btnSp2dProses">' + w.IKON('spark', 15) + ' Proses Ekstrak PDF</button>' +
+              '<button type="button" class="btn btn-outline" id="btnSp2dClear">' + w.IKON('trash', 15) + ' Bersihkan</button>' +
+              '<span id="sp2dStatusText" class="muted" style="font-size:12.5px;margin-left:4px">Siap. Pilih file PDF atau folder SP2D lalu klik Proses Ekstrak PDF.</span>' +
+              '</div>' +
+              '<div id="sp2dProgWrap" class="hidden" style="margin-top:12px">' +
+              '<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px">' +
+              '<span id="sp2dProgLabel" class="muted">Memuat pustaka PDF.js...</span>' +
+              '<strong id="sp2dProgPct" class="mono">0%</strong></div>' +
+              '<div class="prog-track" style="height:8px"><div id="sp2dProgFill" class="prog-fill" style="width:0%"></div></div>' +
+              '</div>' +
+              '</div>' +
 
-            '<div id="sp2dSavedBanner" class="banner ok hidden" style="margin-bottom:14px"></div>' +
+              '<div id="sp2dSavedBanner" class="banner ok hidden" style="margin-bottom:14px"></div>' +
 
-            '<div id="sp2dResultWrap" class="hidden">' +
-            '<div class="grid-4" style="margin-bottom:14px" id="sp2dKpiGrid"></div>' +
+              '<div id="sp2dResultWrap" class="hidden">' +
+              '<div class="grid-4" style="margin-bottom:14px" id="sp2dKpiGrid"></div>' +
 
-            '<div class="card" style="margin-bottom:14px">' +
-            '<div class="card-head"><h3>' + w.IKON('upload', 17) + ' Simpan Hasil Ekstraksi ke Data Realisasi (LRA)</h3>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dCsv">' + w.IKON('download', 14) + ' Unduh CSV (Format SP2D)</button>' +
-            '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dXlsx">' + w.IKON('download', 14) + ' Unduh Excel (.xlsx)</button>' +
-            '</div></div>' +
+              '<div id="sp2dWarnApbdBox" class="hidden" style="margin-bottom:14px"></div>' +
 
-            '<div class="grid-3" style="margin-bottom:12px">' +
-            '<div class="field"><label for="inpSp2dBatchName">Nama Batch / File LRA</label>' +
-            '<input id="inpSp2dBatchName" class="input" type="text" placeholder="Misal: SP2D_PDF_September_2026" /></div>' +
-            '<div class="field"><label for="inpSp2dPeriode">Periode LRA</label>' +
-            '<input id="inpSp2dPeriode" class="input" type="text" placeholder="Misal: September 2026" /></div>' +
-            '<div class="field" style="display:flex;align-items:flex-end">' +
-            '<button type="button" class="btn btn-ok" id="btnSp2dSimpanLra" style="width:100%;justify-content:center">' + w.IKON('check', 16) + ' Proses & Simpan ke LRA (Supabase)</button>' +
-            '</div></div>' +
+              '<div class="card" style="margin-bottom:14px">' +
+              '<div class="card-head"><h3>' + w.IKON('upload', 17) + ' Simpan SP2D Baru ke Data Realisasi (LRA)</h3>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dRecheck">' + w.IKON('refresh', 13) + ' Segarkan Cek LRA & APBD</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dCsv">' + w.IKON('download', 14) + ' Unduh CSV</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dXlsx">' + w.IKON('download', 14) + ' Unduh Excel (.xlsx)</button>' +
+              '</div></div>' +
 
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border)">' +
-            '<label style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer">' +
-            '<input type="checkbox" id="chkSp2dStrictDup" checked /> ' +
-            '<span><strong>Mode Ketat Anti Data Ganda</strong> (lewati baris ganda antar-PDF maupun yang sudah tersimpan di database Supabase)</span>' +
-            '</label>' +
-            '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dRecheckDup">' + w.IKON('refresh', 13) + ' Cek Ulang Duplikat DB</button>' +
-            '</div>' +
-            '<div id="sp2dDupSummary" style="margin-top:10px;font-size:12.5px"></div>' +
-            '</div>' +
+              '<div class="grid-3" style="margin-bottom:12px">' +
+              '<div class="field"><label for="inpSp2dBatchName">Nama Batch / File LRA</label>' +
+              '<input id="inpSp2dBatchName" class="input" type="text" placeholder="Misal: SP2D_PDF_September_2026" /></div>' +
+              '<div class="field"><label for="inpSp2dPeriode">Periode LRA</label>' +
+              '<input id="inpSp2dPeriode" class="input" type="text" placeholder="Misal: September 2026" /></div>' +
+              '<div class="field" style="display:flex;align-items:flex-end">' +
+              '<button type="button" class="btn btn-ok" id="btnSp2dSimpanLra" style="width:100%;justify-content:center">' + w.IKON('check', 16) + ' Proses & Simpan SP2D Baru ke LRA</button>' +
+              '</div></div>' +
+              '<div id="sp2dElimSummary" style="font-size:12.5px"></div>' +
+              '</div>' +
 
-            '<div class="card" style="margin-bottom:14px">' +
-            '<div class="card-head"><h3>' + w.IKON('lra', 17) + ' Pratinjau Hasil Ekstraksi SP2D</h3>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-            '<input id="inpSp2dCari" class="input" type="search" placeholder="Cari SKPD / Nomor SP2D / Rekening / File..." style="width:260px" />' +
-            '<select id="selSp2dFilter" class="input" style="width:170px">' +
-            '<option value="ALL">Semua Baris</option>' +
-            '<option value="BARU">Hanya Bersih (Baru)</option>' +
-            '<option value="DUP">Hanya Data Ganda</option>' +
-            '</select>' +
-            '</div></div>' +
-            '<div class="tbl-wrap"><table><thead><tr>' +
-            '<th>No</th><th>Status</th><th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th>' +
-            '<th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th>' +
-            '<th>REKENING TUJUAN</th><th class="num">Nilai</th><th>File PDF</th>' +
-            '</tr></thead><tbody id="tbodySp2dPreview"></tbody></table></div>' +
-            '<div class="pager" id="pagerSp2d" style="margin-top:10px"></div>' +
-            '</div>' +
+              '<div class="card" style="margin-bottom:14px">' +
+              '<div class="card-head"><h3>' + w.IKON('lra', 17) + ' Pratinjau Hasil Ekstraksi SP2D & Validasi APBD</h3>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<input id="inpSp2dCari" class="input" type="search" placeholder="Cari SKPD / Nomor SP2D / Rekening / Sumber Dana..." style="width:260px" />' +
+              '<select id="selSp2dFilter" class="input" style="width:210px">' +
+              '<option value="ALL">Semua Baris</option>' +
+              '<option value="BARU">Hanya SP2D Baru (Siap Simpan)</option>' +
+              '<option value="WARN_APBD">Hanya Warning Beda APBD</option>' +
+              '<option value="ELIM">Hanya SP2D Sama (Dieliminasi)</option>' +
+              '</select>' +
+              '</div></div>' +
+              '<div class="tbl-wrap"><table><thead><tr>' +
+              '<th>No</th><th>Status SP2D</th><th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th>' +
+              '<th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th>' +
+              '<th>Sumber Dana (SP2D vs APBD)</th><th>REK TUJUAN</th><th class="num">Nilai</th><th>File PDF</th>' +
+              '</tr></thead><tbody id="tbodySp2dPreview"></tbody></table></div>' +
+              '<div class="pager" id="pagerSp2d" style="margin-top:10px"></div>' +
+              '</div>' +
 
-            '<div class="card">' +
-            '<details id="detSp2dLog"><summary style="cursor:pointer;font-weight:700;font-size:13.5px">Log Detail Ekstraksi PDF (<span id="sp2dLogCount">0</span> baris log)</summary>' +
-            '<pre id="sp2dLogBox" style="margin-top:10px;padding:12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border);max-height:260px;overflow:auto;font-size:11.5px;line-height:1.45;white-space:pre-wrap"></pre>' +
-            '</details></div>' +
-            '</div>';
-
-          ctx.nanti(function () {
-          // --- Helper internal halaman SP2D ---
-          var inpFiles = document.getElementById('inpSp2dFiles');
-          var inpFolder = document.getElementById('inpSp2dFolder');
-          var dz = document.getElementById('sp2dDropzone');
-          var selInfo = document.getElementById('sp2dSelectedInfo');
-          var statusEl = document.getElementById('sp2dStatusText');
-          var progWrap = document.getElementById('sp2dProgWrap');
-          var progLabel = document.getElementById('sp2dProgLabel');
-          var progPct = document.getElementById('sp2dProgPct');
-          var progFill = document.getElementById('sp2dProgFill');
-          var resWrap = document.getElementById('sp2dResultWrap');
-          var savedBanner = document.getElementById('sp2dSavedBanner');
-          var inpBatch = document.getElementById('inpSp2dBatchName');
-          var inpPeriode = document.getElementById('inpSp2dPeriode');
-          var chkStrict = document.getElementById('chkSp2dStrictDup');
-          var inpCari = document.getElementById('inpSp2dCari');
-          var selFilter = document.getElementById('selSp2dFilter');
-
-          function sp2dFp(r) {
-            return String(r.nomor || '').trim() + '|' + String(r.sub || '').trim() + '|' + String(r.kode || '').trim() + '|' + (Number(r.nilai) || 0).toFixed(2);
-          }
-
-          function gabungPdfFiles(extraList) {
-            var all = (SP2D_STATE.files || []).concat(Array.from(extraList || []));
-            var map = new Map();
-            all.forEach(function (f) {
-              if (f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
-                var key = [f.webkitRelativePath || f.name, f.size, f.lastModified].join('|');
-                map.set(key, f);
-              }
-            });
-            SP2D_STATE.files = Array.from(map.values()).sort(function (a, b) {
-              return (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, 'id');
-            });
-            tampilDaftarFile();
-          }
-
-          function tampilDaftarFile() {
-            var files = SP2D_STATE.files || [];
-            if (!files.length) {
-              selInfo.style.display = 'none';
-              selInfo.textContent = '';
-              return;
-            }
-            var preview = files.slice(0, 8).map(function (f) { return '• ' + (f.webkitRelativePath || f.name); }).join('\n');
-            var more = files.length > 8 ? '\n… dan ' + fmtNum(files.length - 8) + ' file PDF lainnya.' : '';
-            selInfo.style.display = 'block';
-            selInfo.textContent = fmtNum(files.length) + ' file PDF siap diproses:\n' + preview + more;
-          }
-
-          function cekDuplikatKeDb(rows, batchName) {
-            var fpSet = new Set();
-            (rows || []).forEach(function (r) { if (String(r.nomor || '').trim()) fpSet.add(sp2dFp(r)); });
-            var allFp = Array.from(fpSet);
-            if (!allFp.length) return Promise.resolve({});
-            var combined = {};
-            var CHUNK_FP = 1500;
-            var ch = Promise.resolve();
-            for (var i = 0; i < allFp.length; i += CHUNK_FP) {
-              (function (slice) {
-                ch = ch.then(function () {
-                  return w.T('lra.checkDuplicates', { fileName: batchName || '__sp2d_pdf__', fingerprints: slice }, { diam: true })
-                    .then(function (dbMap) {
-                      Object.keys(dbMap || {}).forEach(function (k) { combined[k] = dbMap[k]; });
-                    }, function () { });
-                });
-              })(allFp.slice(i, i + CHUNK_FP));
-            }
-            return ch.then(function () { return combined; });
-          }
-
-          function evaluasiBaris() {
-            var rows = SP2D_STATE.rows || [];
-            var dbMap = SP2D_STATE.dbDupMap || {};
-            var strict = !!SP2D_STATE.strictDup;
-            var usedDbQuota = {};
-            var seenInBatch = {};
-            var cleanRows = [];
-            var totNilai = 0, cleanNilai = 0;
-            var dupDb = 0, dupBatch = 0, noKodeSkpd = 0;
-
-            var annotated = rows.map(function (r, idx) {
-              var noSp2dFlag = (idx === 0 || r.nomor !== rows[idx - 1].nomor) ? 1 : '';
-              var nilai = Number(r.nilai) || 0;
-              totNilai += nilai;
-              if (!r.kodeSKPD) noKodeSkpd++;
-
-              var status = 'BARU';
-              var ketDup = '';
-              var nomor = String(r.nomor || '').trim();
-              if (nomor) {
-                var fp = sp2dFp(r);
-                var dbInfo = dbMap[fp];
-                var dbCnt = dbInfo ? Number(dbInfo.count || 0) : 0;
-                var skipped = usedDbQuota[fp] || 0;
-                if (dbCnt > 0 && skipped < dbCnt) {
-                  status = 'DUP_DB';
-                  ketDup = 'Sudah ada di DB (' + ((dbInfo.files || []).join(', ') || 'LRA') + ')';
-                  usedDbQuota[fp] = skipped + 1;
-                  dupDb++;
-                } else if (strict && seenInBatch[fp]) {
-                  status = 'DUP_BATCH';
-                  ketDup = 'Ganda dalam batch PDF';
-                  dupBatch++;
-                } else {
-                  seenInBatch[fp] = (seenInBatch[fp] || 0) + 1;
-                  cleanRows.push(r);
-                  cleanNilai += nilai;
-                }
-              } else {
-                cleanRows.push(r);
-                cleanNilai += nilai;
-              }
-
-              return {
-                idx: idx + 1,
-                row: r,
-                noSp2d: noSp2dFlag,
-                status: status,
-                ketDup: ketDup
-              };
-            });
-
-            return {
-              annotated: annotated,
-              cleanRows: cleanRows,
-              totNilai: totNilai,
-              cleanNilai: cleanNilai,
-              dupDb: dupDb,
-              dupBatch: dupBatch,
-              dupTotal: dupDb + dupBatch,
-              noKodeSkpd: noKodeSkpd
-            };
-          }
-
-          function renderHasil() {
-            var rows = SP2D_STATE.rows || [];
-            if (SP2D_STATE.lastSaved) {
-              var sv = SP2D_STATE.lastSaved;
-              savedBanner.classList.remove('hidden');
-              savedBanner.innerHTML =
-                '<div><strong>Berhasil disimpan ke Realisasi (LRA): ' + esc(sv.batchName) + '</strong>' +
-                '<div style="font-size:12.5px;margin-top:3px">' + fmtNum(sv.savedRows) + ' baris (' + fmtRp(sv.savedVal) + ') telah masuk ke database Supabase dan dicocokkan dengan Sumber Dana APBD Aktif.' +
-                (sv.skippedDup ? ' (' + fmtNum(sv.skippedDup) + ' baris ganda otomatis dilewati.)' : '') + '</div></div>' +
-                '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
-                '<a href="#/lra" class="btn btn-primary btn-sm">' + w.IKON('lra', 14) + ' Buka Data Realisasi (LRA)</a>' +
-                '<a href="#/multi" class="btn btn-outline btn-sm">' + w.IKON('multi', 14) + ' Cek Antrean Multi Sumber</a>' +
-                '</div>';
-            } else {
-              savedBanner.classList.add('hidden');
-            }
-
-            if (!rows.length && !SP2D_STATE.logs.length) {
-              resWrap.classList.add('hidden');
-              return;
-            }
-            resWrap.classList.remove('hidden');
-
-            var ev = evaluasiBaris();
-            inpBatch.value = SP2D_STATE.batchName || ('SP2D_PDF_' + new Date().toISOString().slice(0, 10));
-            inpPeriode.value = SP2D_STATE.periode || sp2dDeteksiPeriode(rows);
-            chkStrict.checked = !!SP2D_STATE.strictDup;
-            inpCari.value = SP2D_STATE.q || '';
-            selFilter.value = SP2D_STATE.filterStatus || 'ALL';
-
-            document.getElementById('sp2dKpiGrid').innerHTML =
-              '<div class="kpi"><div class="kpi-label">File PDF Diproses</div><div class="kpi-val">' + fmtNum(SP2D_STATE.fileCount) + '</div>' +
-              '<div class="kpi-sub">' + (SP2D_STATE.failCount ? (fmtNum(SP2D_STATE.failCount) + ' gagal, ') : '') + fmtNum(SP2D_STATE.warnCount) + ' tanpa rekening</div></div>' +
-              '<div class="kpi"><div class="kpi-label">Total Baris Rekening</div><div class="kpi-val">' + fmtNum(rows.length) + '</div>' +
-              '<div class="kpi-sub">' + fmtNum(ev.cleanRows.length) + ' siap simpan ke LRA</div></div>' +
-              '<div class="kpi"><div class="kpi-label">Total Nilai SP2D</div><div class="kpi-val" style="font-size:18px;color:var(--c-ok-text)">' + fmtRp(ev.totNilai) + '</div>' +
-              '<div class="kpi-sub">Nilai bersih baru: ' + fmtRp(ev.cleanNilai) + '</div></div>' +
-              '<div class="kpi"><div class="kpi-label">Deteksi Data Ganda</div><div class="kpi-val" style="color:' + (ev.dupTotal ? 'var(--c-warn-text)' : 'var(--c-ok-text)') + '">' + fmtNum(ev.dupTotal) + '</div>' +
-              '<div class="kpi-sub">' + fmtNum(ev.dupDb) + ' sudah di DB • ' + fmtNum(ev.dupBatch) + ' ganda di batch</div></div>';
-
-            var dupSum = document.getElementById('sp2dDupSummary');
-            var btnSimpan = document.getElementById('btnSp2dSimpanLra');
-            btnSimpan.disabled = ev.cleanRows.length === 0;
-            if (ev.dupTotal > 0) {
-              dupSum.innerHTML = '<div class="banner warn"><div><strong>' + fmtNum(ev.dupTotal) + ' baris ganda terdeteksi & akan dilewati otomatis</strong> (' +
-                fmtNum(ev.dupDb) + ' sudah tersimpan di Supabase, ' + fmtNum(ev.dupBatch) + ' ganda dalam kumpulan PDF). Tersisa <strong>' +
-                fmtNum(ev.cleanRows.length) + ' baris bersih</strong> (' + fmtRp(ev.cleanNilai) + ') siap dikirim ke LRA.</div></div>';
-            } else if (rows.length > 0) {
-              dupSum.innerHTML = '<div class="banner ok"><div><strong>100% Bersih:</strong> Tidak ditemukan data ganda. Seluruh <strong>' +
-                fmtNum(ev.cleanRows.length) + ' baris</strong> siap disimpan ke Data Realisasi (LRA) & dipasangkan ke Sumber Dana APBD Aktif.' +
-                (ev.noKodeSkpd ? ' <span style="color:var(--c-warn-text)">(Catatan: ' + fmtNum(ev.noKodeSkpd) + ' baris belum memiliki Kode SKPD.)</span>' : '') +
-                '</div></div>';
-            } else {
-              dupSum.innerHTML = '<div class="banner warn"><div>Tidak ada baris rekening yang berhasil diekstrak dari PDF terpilih. Periksa Log Detail di bawah.</div></div>';
-            }
-
-            // Filter & paginasi tabel pratinjau
-            var q = String(SP2D_STATE.q || '').trim().toLowerCase();
-            var fStat = SP2D_STATE.filterStatus || 'ALL';
-            var filtered = ev.annotated.filter(function (item) {
-              if (fStat === 'BARU' && item.status !== 'BARU') return false;
-              if (fStat === 'DUP' && item.status === 'BARU') return false;
-              if (q) {
-                var r = item.row;
-                var hay = (r.skpd + ' ' + r.kodeSKPD + ' ' + r.nomor + ' ' + r.tanggalSP2D + ' ' + r.sub + ' ' + r.kode + ' ' + r.rekeningTujuan + ' ' + r.file).toLowerCase();
-                if (hay.indexOf(q) === -1) return false;
-              }
-              return true;
-            });
-
-            var PER_PAGE = 100;
-            var totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-            if (SP2D_STATE.page > totalPages) SP2D_STATE.page = totalPages;
-            var startIdx = (SP2D_STATE.page - 1) * PER_PAGE;
-            var pageItems = filtered.slice(startIdx, startIdx + PER_PAGE);
-
-            var tbody = document.getElementById('tbodySp2dPreview');
-            if (!pageItems.length) {
-              tbody.innerHTML = '<tr><td colspan="12" class="muted" style="text-align:center;padding:24px">Tidak ada baris yang cocok dengan filter.</td></tr>';
-            } else {
-              tbody.innerHTML = pageItems.map(function (it) {
-                var r = it.row;
-                var badge = it.status === 'BARU'
-                  ? '<span class="badge ok">BARU</span>'
-                  : (it.status === 'DUP_DB'
-                    ? '<span class="badge err" title="' + esc(it.ketDup) + '">GANDA DB</span>'
-                    : '<span class="badge warn" title="' + esc(it.ketDup) + '">GANDA BATCH</span>');
-                return '<tr style="' + (it.status !== 'BARU' ? 'opacity:0.65' : '') + '">' +
-                  '<td class="mono">' + it.idx + '</td>' +
-                  '<td>' + badge + '</td>' +
-                  '<td>' + esc(r.skpd || '-') + '</td>' +
-                  '<td class="mono">' + (r.kodeSKPD ? esc(r.kodeSKPD) : '<span class="badge warn">Kosong</span>') + '</td>' +
-                  '<td class="mono" style="text-align:center">' + esc(it.noSp2d) + '</td>' +
-                  '<td class="mono">' + esc(r.nomor || '-') + '</td>' +
-                  '<td>' + esc(r.tanggalSP2D || '-') + '</td>' +
-                  '<td class="mono">' + esc(r.sub || '-') + '</td>' +
-                  '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kode || '-') + '</td>' +
-                  '<td>' + (r.rekeningTujuan ? '<span class="badge info">' + esc(r.rekeningTujuan) + '</span>' : '<span class="muted">-</span>') + '</td>' +
-                  '<td class="num" style="font-weight:700">' + fmtRp(r.nilai) + '</td>' +
-                  '<td class="muted" style="font-size:11.5px">' + esc(r.file) + '</td>' +
-                  '</tr>';
-              }).join('');
-            }
-
-            var pager = document.getElementById('pagerSp2d');
-            pager.innerHTML =
-              '<span class="muted">Menampilkan ' + fmtNum(filtered.length ? startIdx + 1 : 0) + '–' + fmtNum(Math.min(startIdx + PER_PAGE, filtered.length)) + ' dari ' + fmtNum(filtered.length) + ' baris</span>' +
-              '<div style="display:flex;gap:6px;align-items:center">' +
-              '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dPrev"' + (SP2D_STATE.page <= 1 ? ' disabled' : '') + '>Sebelumnya</button>' +
-              '<span class="mono" style="font-size:12px">Hal ' + SP2D_STATE.page + ' / ' + totalPages + '</span>' +
-              '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dNext"' + (SP2D_STATE.page >= totalPages ? ' disabled' : '') + '>Berikutnya</button>' +
+              '<div class="card">' +
+              '<details id="detSp2dLog"><summary style="cursor:pointer;font-weight:700;font-size:13.5px">Log Detail Ekstraksi PDF (<span id="sp2dLogCount">0</span> baris log)</summary>' +
+              '<pre id="sp2dLogBox" style="margin-top:10px;padding:12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border);max-height:260px;overflow:auto;font-size:11.5px;line-height:1.45;white-space:pre-wrap"></pre>' +
+              '</details></div>' +
               '</div>';
-            var bPrev = document.getElementById('btnSp2dPrev');
-            var bNext = document.getElementById('btnSp2dNext');
-            if (bPrev) bPrev.onclick = function () { if (SP2D_STATE.page > 1) { SP2D_STATE.page--; renderHasil(); } };
-            if (bNext) bNext.onclick = function () { if (SP2D_STATE.page < totalPages) { SP2D_STATE.page++; renderHasil(); } };
 
-            document.getElementById('sp2dLogCount').textContent = fmtNum(SP2D_STATE.logs.length);
-            document.getElementById('sp2dLogBox').textContent = SP2D_STATE.logs.length ? SP2D_STATE.logs.join('\n') : 'Belum ada log.';
-          }
+            ctx.nanti(function () {
+              var inpFiles = document.getElementById('inpSp2dFiles');
+              var inpFolder = document.getElementById('inpSp2dFolder');
+              var dz = document.getElementById('sp2dDropzone');
+              var selInfo = document.getElementById('sp2dSelectedInfo');
+              var statusEl = document.getElementById('sp2dStatusText');
+              var progWrap = document.getElementById('sp2dProgWrap');
+              var progLabel = document.getElementById('sp2dProgLabel');
+              var progPct = document.getElementById('sp2dProgPct');
+              var progFill = document.getElementById('sp2dProgFill');
+              var resWrap = document.getElementById('sp2dResultWrap');
+              var savedBanner = document.getElementById('sp2dSavedBanner');
+              var warnBox = document.getElementById('sp2dWarnApbdBox');
+              var inpBatch = document.getElementById('inpSp2dBatchName');
+              var inpPeriode = document.getElementById('inpSp2dPeriode');
+              var inpCari = document.getElementById('inpSp2dCari');
+              var selFilter = document.getElementById('selSp2dFilter');
 
-          // --- Event Listener Unggah & Drag-Drop ---
-          inpFiles.onchange = function () { gabungPdfFiles(inpFiles.files); inpFiles.value = ''; };
-          inpFolder.onchange = function () {
-            if (inpFolder.files && inpFolder.files.length) {
-              var firstPath = inpFolder.files[0].webkitRelativePath || '';
-              var folderRoot = firstPath.split('/')[0];
-              if (folderRoot && !SP2D_STATE.batchName) SP2D_STATE.batchName = 'SP2D_' + folderRoot;
-            }
-            gabungPdfFiles(inpFolder.files);
-            inpFolder.value = '';
-          };
-          ['dragenter', 'dragover'].forEach(function (ev) {
-            dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('drag'); });
-          });
-          ['dragleave', 'drop'].forEach(function (ev) {
-            dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('drag'); });
-          });
-          dz.addEventListener('drop', function (e) {
-            if (e.dataTransfer && e.dataTransfer.files) gabungPdfFiles(e.dataTransfer.files);
-          });
+              function gabungPdfFiles(extraList) {
+                var all = (SP2D_STATE.files || []).concat(Array.from(extraList || []));
+                var map = new Map();
+                all.forEach(function (f) {
+                  if (f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
+                    var key = [f.webkitRelativePath || f.name, f.size, f.lastModified].join('|');
+                    map.set(key, f);
+                  }
+                });
+                SP2D_STATE.files = Array.from(map.values()).sort(function (a, b) {
+                  return (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, 'id');
+                });
+                tampilDaftarFile();
+              }
 
-          // --- Tombol Proses Ekstrak PDF ---
-          document.getElementById('btnSp2dProses').onclick = function () {
-            var files = SP2D_STATE.files || [];
-            if (!files.length) {
-              showToast('Silakan pilih file PDF atau folder SP2D terlebih dahulu.', 'err');
-              return;
-            }
-            var btn = document.getElementById('btnSp2dProses');
-            btn.disabled = true;
-            SP2D_STATE.rows = [];
-            SP2D_STATE.logs = [];
-            SP2D_STATE.fileCount = files.length;
-            SP2D_STATE.warnCount = 0;
-            SP2D_STATE.failCount = 0;
-            SP2D_STATE.dbDupMap = {};
-            SP2D_STATE.lastSaved = null;
-            SP2D_STATE.page = 1;
+              function tampilDaftarFile() {
+                var files = SP2D_STATE.files || [];
+                if (!files.length) {
+                  selInfo.style.display = 'none';
+                  selInfo.textContent = '';
+                  return;
+                }
+                var preview = files.slice(0, 8).map(function (f) { return '• ' + (f.webkitRelativePath || f.name); }).join('\n');
+                var more = files.length > 8 ? '\n… dan ' + fmtNum(files.length - 8) + ' file PDF lainnya.' : '';
+                selInfo.style.display = 'block';
+                selInfo.textContent = fmtNum(files.length) + ' file PDF siap diproses:\n' + preview + more;
+              }
 
-            progWrap.classList.remove('hidden');
-            progLabel.textContent = 'Memuat mesin pembaca PDF (PDF.js)...';
-            progPct.textContent = '0%';
-            progFill.style.width = '0%';
-            statusEl.textContent = 'Menyiapkan ekstraksi ' + fmtNum(files.length) + ' file PDF...';
+              function cekSp2dDanApbd(rows) {
+                var nomorList = [];
+                var keyList = [];
+                (rows || []).forEach(function (r) {
+                  var nm = String(r.nomor || '').trim();
+                  if (nm) nomorList.push(nm);
+                  var kr = String(r.kodeSKPD || '').trim() + '|' + String(r.sub || '').trim() + '|' + String(r.kode || '').trim();
+                  if (r.kodeSKPD && r.sub && r.kode) keyList.push(kr);
+                });
+                return Promise.all([
+                  w.T('lra.checkSp2dExists', { nomorList: nomorList }, { diam: true }).catch(function () { return {}; }),
+                  tahapId
+                    ? w.T('apbd.lookupKeys', { tahapId: tahapId, keys: keyList }, { diam: true }).catch(function () { return {}; })
+                    : Promise.resolve({})
+                ]).then(function (arr) {
+                  return { existingSp2dMap: arr[0] || {}, apbdMap: arr[1] || {} };
+                });
+              }
 
-            var extraSkpd = b.skpdList || [];
-            var folderRoot = (files[0].webkitRelativePath || '').split('/')[0];
-            SP2D_STATE.batchName = folderRoot
-              ? ('SP2D_' + folderRoot + '_' + new Date().toISOString().slice(0, 10))
-              : ('SP2D_PDF_' + new Date().toISOString().slice(0, 10));
+              function evaluasiBaris() {
+                var rows = SP2D_STATE.rows || [];
+                var existMap = SP2D_STATE.existingSp2dMap || {};
+                var apbdMap = SP2D_STATE.apbdMap || {};
+                var firstFileByNomor = {};
+                var cleanItems = [];
+                var warnItems = [];
+                var totNilai = 0, cleanNilai = 0;
+                var elimDbRows = 0, elimBatchRows = 0;
+                var sp2dBaruSet = new Set();
+                var sp2dElimDbSet = new Set();
+                var sp2dElimBatchSet = new Set();
 
-            w.Sp2dExtractor.ensurePdfJs().then(function () {
-              var chain = Promise.resolve();
-              files.forEach(function (f, i) {
-                chain = chain.then(function () {
-                  var pct = Math.round(((i + 1) / files.length) * 90);
-                  progLabel.textContent = 'Memproses ' + (i + 1) + '/' + files.length + ': ' + f.name;
-                  progPct.textContent = pct + '%';
-                  progFill.style.width = pct + '%';
-                  statusEl.textContent = 'Memproses ' + (i + 1) + '/' + files.length + ': ' + f.name;
+                var annotated = rows.map(function (r, idx) {
+                  var noSp2dFlag = (idx === 0 || r.nomor !== rows[idx - 1].nomor) ? 1 : '';
+                  var nilai = Number(r.nilai) || 0;
+                  totNilai += nilai;
 
-                  return w.Sp2dExtractor.pdfText(f).then(function (text) {
-                    var p = w.Sp2dExtractor.parseSP2D(text, f.name, extraSkpd);
-                    SP2D_STATE.logs.push('FILE: ' + f.name + ' (' + text.length + ' karakter)');
-                    SP2D_STATE.logs.push('  SKPD: ' + (p.skpd || '(tidak ditemukan)') + ' | Kode: ' + (p.kodeSKPD || '(kosong)'));
-                    SP2D_STATE.logs.push('  No SP2D: ' + (p.nomor || '(tidak ditemukan)') + ' | Tgl: ' + (p.tanggalSP2D || '(kosong)'));
-                    SP2D_STATE.logs.push('  Sub Keg: ' + (p.sub || '(tidak ditemukan)') + ' | Rek Tujuan: ' + (p.rekeningTujuan || '-'));
-                    SP2D_STATE.logs.push('  Tabel rekening: ' + (p.tableFound ? 'ditemukan' : 'tidak ditemukan') + ' | Baris: ' + p.result.length);
-                    p.result.forEach(function (x) {
-                      SP2D_STATE.logs.push('    ' + x.kode + ' = ' + fmtRp(x.nilai));
-                    });
-                    if (!p.result.length) {
-                      SP2D_STATE.warnCount++;
-                      SP2D_STATE.logs.push('  PERINGATAN: Tidak ada baris rekening yang dapat diekstrak.');
+                  var nomor = String(r.nomor || '').trim();
+                  var statusSp2d = 'BARU';
+                  var ketElim = '';
+
+                  if (nomor) {
+                    if (existMap[nomor]) {
+                      statusSp2d = 'ELIM_DB';
+                      ketElim = 'Nomor SP2D sudah tercatat di LRA (' + ((existMap[nomor].files || []).join(', ') || 'LRA') + ')';
+                      elimDbRows++;
+                      sp2dElimDbSet.add(nomor);
+                    } else if (firstFileByNomor[nomor] !== undefined && firstFileByNomor[nomor] !== r.fileIdx) {
+                      statusSp2d = 'ELIM_BATCH';
+                      ketElim = 'File SP2D ganda dalam batch (Nomor SP2D sama)';
+                      elimBatchRows++;
+                      sp2dElimBatchSet.add(nomor);
                     } else {
-                      SP2D_STATE.rows = SP2D_STATE.rows.concat(p.result);
+                      firstFileByNomor[nomor] = r.fileIdx;
+                      sp2dBaruSet.add(nomor);
                     }
-                  }, function (err) {
-                    SP2D_STATE.failCount++;
-                    SP2D_STATE.logs.push('ERROR ' + f.name + ': ' + (err && err.message ? err.message : String(err)));
+                  }
+
+                  var sdEval = sp2dEvalSumberApbd(r, apbdMap);
+                  var item = {
+                    idx: idx + 1,
+                    row: r,
+                    noSp2d: noSp2dFlag,
+                    statusSp2d: statusSp2d,
+                    ketElim: ketElim,
+                    sdEval: sdEval
+                  };
+
+                  if (statusSp2d === 'BARU') {
+                    cleanItems.push(item);
+                    cleanNilai += nilai;
+                    if (sdEval.isWarning) warnItems.push(item);
+                  }
+                  return item;
+                });
+
+                return {
+                  annotated: annotated,
+                  cleanItems: cleanItems,
+                  cleanRows: cleanItems.map(function (x) { return x.row; }),
+                  warnItems: warnItems,
+                  totNilai: totNilai,
+                  cleanNilai: cleanNilai,
+                  elimDbRows: elimDbRows,
+                  elimBatchRows: elimBatchRows,
+                  elimTotalRows: elimDbRows + elimBatchRows,
+                  sp2dBaruCount: sp2dBaruSet.size,
+                  sp2dElimDbCount: sp2dElimDbSet.size,
+                  sp2dElimBatchCount: sp2dElimBatchSet.size,
+                  sp2dElimTotal: sp2dElimDbSet.size + sp2dElimBatchSet.size
+                };
+              }
+
+              function renderHasil() {
+                var rows = SP2D_STATE.rows || [];
+                if (SP2D_STATE.lastSaved) {
+                  var sv = SP2D_STATE.lastSaved;
+                  savedBanner.classList.remove('hidden');
+                  savedBanner.innerHTML =
+                    '<div><strong>Berhasil disimpan ke Realisasi (LRA): ' + esc(sv.batchName) + '</strong>' +
+                    '<div style="font-size:12.5px;margin-top:3px">' + fmtNum(sv.savedSp2d) + ' SP2D baru (' + fmtNum(sv.savedRows) + ' baris • ' + fmtRp(sv.savedVal) + ') telah masuk ke database LRA.' +
+                    (sv.elimSp2d ? (' <strong>' + fmtNum(sv.elimSp2d) + ' SP2D sama (' + fmtNum(sv.elimRows) + ' baris)</strong> otomatis dieliminasi.') : '') +
+                    (sv.warnNote ? (' ' + esc(sv.warnNote)) : '') + '</div></div>' +
+                    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+                    '<a href="#/lra" class="btn btn-primary btn-sm">' + w.IKON('lra', 14) + ' Buka Data Realisasi (LRA)</a>' +
+                    '<a href="#/multi" class="btn btn-outline btn-sm">' + w.IKON('multi', 14) + ' Cek Antrean Multi Sumber</a>' +
+                    '</div>';
+                } else {
+                  savedBanner.classList.add('hidden');
+                }
+
+                if (!rows.length && !SP2D_STATE.logs.length) {
+                  resWrap.classList.add('hidden');
+                  return;
+                }
+                resWrap.classList.remove('hidden');
+
+                var ev = evaluasiBaris();
+                inpBatch.value = SP2D_STATE.batchName || ('SP2D_PDF_' + new Date().toISOString().slice(0, 10));
+                inpPeriode.value = SP2D_STATE.periode || sp2dDeteksiPeriode(rows);
+                inpCari.value = SP2D_STATE.q || '';
+                selFilter.value = SP2D_STATE.filterStatus || 'ALL';
+
+                document.getElementById('sp2dKpiGrid').innerHTML =
+                  '<div class="kpi"><div class="kpi-label">File PDF & SP2D Baru</div><div class="kpi-val">' + fmtNum(ev.sp2dBaruCount) + ' SP2D</div>' +
+                  '<div class="kpi-sub">Dari ' + fmtNum(SP2D_STATE.fileCount) + ' PDF • ' + fmtNum(ev.cleanRows.length) + ' baris siap simpan</div></div>' +
+                  '<div class="kpi"><div class="kpi-label">SP2D Sama (Auto-Eliminasi)</div><div class="kpi-val" style="color:' + (ev.elimTotalRows ? 'var(--c-warn-text)' : 'var(--c-ok-text)') + '">' + fmtNum(ev.sp2dElimTotal) + ' SP2D</div>' +
+                  '<div class="kpi-sub">' + fmtNum(ev.elimDbRows) + ' baris di LRA • ' + fmtNum(ev.elimBatchRows) + ' ganda di batch</div></div>' +
+                  '<div class="kpi"><div class="kpi-label">Total Nilai SP2D Baru</div><div class="kpi-val" style="font-size:18px;color:var(--c-ok-text)">' + fmtRp(ev.cleanNilai) + '</div>' +
+                  '<div class="kpi-sub">Total semua PDF: ' + fmtRp(ev.totNilai) + '</div></div>' +
+                  '<div class="kpi"><div class="kpi-label">Validasi Sumber Dana vs APBD</div><div class="kpi-val" style="color:' + (ev.warnItems.length ? 'var(--c-err-text)' : 'var(--c-ok-text)') + '">' +
+                  (ev.warnItems.length ? (fmtNum(ev.warnItems.length) + ' Warning') : 'Cocok 100%') + '</div>' +
+                  '<div class="kpi-sub">' + (ev.warnItems.length ? 'Sumber Dana SP2D tidak ditemukan di APBD' : 'Semua SP2D baru selaras dengan APBD') + '</div></div>';
+
+                // Banner Warning Beda APBD
+                if (ev.warnItems.length > 0) {
+                  var sampleW = ev.warnItems.slice(0, 3).map(function (it) {
+                    return '<li><strong>' + esc(it.row.skpd) + '</strong> (<span class="mono">' + esc(it.row.kode) + '</span>): Di SP2D <strong>' + esc(it.sdEval.sumberPdf) + '</strong> → ' +
+                      (it.sdEval.kandidatApbd.length ? ('APBD hanya memiliki <strong>' + esc(it.sdEval.kandidatApbd.join(', ')) + '</strong>') : '<strong>Rekening tidak ditemukan di APBD Aktif</strong>') + '</li>';
+                  }).join('');
+                  warnBox.classList.remove('hidden');
+                  warnBox.innerHTML =
+                    '<div class="banner err" style="display:block">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+                    '<strong>WARNING: Ditemukan ' + fmtNum(ev.warnItems.length) + ' baris Sumber Dana di SP2D yang TIDAK ditemukan pada data APBD Aktif!</strong>' +
+                    '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dFilterWarn">Tampilkan Hanya Baris Warning</button>' +
+                    '</div>' +
+                    '<ul style="margin:8px 0 0 18px;font-size:12.5px">' + sampleW + (ev.warnItems.length > 3 ? ('<li>… dan ' + fmtNum(ev.warnItems.length - 3) + ' baris warning lainnya.</li>') : '') + '</ul>' +
+                    '</div>';
+                  var btnFw = document.getElementById('btnSp2dFilterWarn');
+                  if (btnFw) btnFw.onclick = function () { SP2D_STATE.filterStatus = 'WARN_APBD'; SP2D_STATE.page = 1; renderHasil(); };
+                } else {
+                  warnBox.classList.add('hidden');
+                  warnBox.innerHTML = '';
+                }
+
+                // Ringkasan auto-eliminasi SP2D
+                var elimSum = document.getElementById('sp2dElimSummary');
+                var btnSimpan = document.getElementById('btnSp2dSimpanLra');
+                btnSimpan.disabled = ev.cleanRows.length === 0;
+                if (ev.cleanRows.length > 0 && ev.elimTotalRows > 0) {
+                  elimSum.innerHTML = '<div class="banner info"><div><strong>Koreksi Otomatis Nomor SP2D Aktif:</strong> <strong>' + fmtNum(ev.sp2dElimTotal) + ' Nomor SP2D sama</strong> (' + fmtNum(ev.elimTotalRows) + ' baris) akan otomatis dieliminasi saat simpan. Hanya <strong>' + fmtNum(ev.sp2dBaruCount) + ' SP2D baru</strong> (' + fmtNum(ev.cleanRows.length) + ' baris • ' + fmtRp(ev.cleanNilai) + ') yang disimpan ke LRA.</div></div>';
+                } else if (ev.cleanRows.length > 0) {
+                  elimSum.innerHTML = '<div class="banner ok"><div>Seluruh <strong>' + fmtNum(ev.sp2dBaruCount) + ' SP2D</strong> (' + fmtNum(ev.cleanRows.length) + ' baris) merupakan SP2D baru dan siap disimpan ke Data Realisasi (LRA).</div></div>';
+                } else if (rows.length > 0) {
+                  elimSum.innerHTML = '<div class="banner warn"><div>Seluruh <strong>' + fmtNum(ev.sp2dElimTotal) + ' Nomor SP2D</strong> pada file PDF ini sudah tercatat di Data LRA Supabase (otomatis tereliminasi). Tidak ada SP2D baru untuk disimpan.</div></div>';
+                } else {
+                  elimSum.innerHTML = '<div class="banner warn"><div>Tidak ada baris rekening yang berhasil diekstrak dari PDF terpilih. Periksa Log Detail di bawah.</div></div>';
+                }
+
+                // Filter & paginasi tabel pratinjau
+                var q = String(SP2D_STATE.q || '').trim().toLowerCase();
+                var fStat = SP2D_STATE.filterStatus || 'ALL';
+                var filtered = ev.annotated.filter(function (item) {
+                  if (fStat === 'BARU' && item.statusSp2d !== 'BARU') return false;
+                  if (fStat === 'ELIM' && item.statusSp2d === 'BARU') return false;
+                  if (fStat === 'WARN_APBD' && !(item.statusSp2d === 'BARU' && item.sdEval.isWarning)) return false;
+                  if (q) {
+                    var r = item.row;
+                    var hay = (r.skpd + ' ' + r.kodeSKPD + ' ' + r.nomor + ' ' + r.tanggalSP2D + ' ' + r.sub + ' ' + r.kode + ' ' + r.rekeningTujuan + ' ' + item.sdEval.sumberTampil + ' ' + item.sdEval.detail + ' ' + r.file).toLowerCase();
+                    if (hay.indexOf(q) === -1) return false;
+                  }
+                  return true;
+                });
+
+                var PER_PAGE = 100;
+                var totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+                if (SP2D_STATE.page > totalPages) SP2D_STATE.page = totalPages;
+                var startIdx = (SP2D_STATE.page - 1) * PER_PAGE;
+                var pageItems = filtered.slice(startIdx, startIdx + PER_PAGE);
+
+                var tbody = document.getElementById('tbodySp2dPreview');
+                if (!pageItems.length) {
+                  tbody.innerHTML = '<tr><td colspan="13" class="muted" style="text-align:center;padding:24px">Tidak ada baris yang cocok dengan filter.</td></tr>';
+                } else {
+                  tbody.innerHTML = pageItems.map(function (it) {
+                    var r = it.row;
+                    var sd = it.sdEval;
+                    var spBadge = it.statusSp2d === 'BARU'
+                      ? '<span class="badge ok">SP2D BARU</span>'
+                      : (it.statusSp2d === 'ELIM_DB'
+                        ? '<span class="badge warn" title="' + esc(it.ketElim) + '">ELIMINASI (SUDAH DI LRA)</span>'
+                        : '<span class="badge warn" title="' + esc(it.ketElim) + '">ELIMINASI (GANDA BATCH)</span>');
+
+                    var sdBadgeCls = sd.code === 'COCOK_SP2D_APBD' ? 'ok'
+                      : (sd.code === 'AUTO_APBD' ? 'info'
+                      : (sd.code === 'MULTI_APBD' ? 'warn'
+                      : (sd.isWarning ? 'err' : '')));
+
+                    var sdCell = '<div><span class="badge ' + sdBadgeCls + '">' + esc(sd.label) + '</span></div>' +
+                      '<div style="font-size:12px;font-weight:600;margin-top:3px">' + esc(sd.sumberTampil) + '</div>' +
+                      (sd.isWarning
+                        ? ('<div style="font-size:11px;color:var(--c-err-text);margin-top:2px">' +
+                          (sd.kandidatApbd.length ? ('APBD: ' + esc(sd.kandidatApbd.join(', '))) : 'Rekening tidak ada di APBD Aktif') + '</div>')
+                        : '');
+
+                    return '<tr style="' + (it.statusSp2d !== 'BARU' ? 'opacity:0.55' : (sd.isWarning ? 'background:rgba(239,68,68,0.06)' : '')) + '">' +
+                      '<td class="mono">' + it.idx + '</td>' +
+                      '<td>' + spBadge + '</td>' +
+                      '<td>' + esc(r.skpd || '-') + '</td>' +
+                      '<td class="mono">' + (r.kodeSKPD ? esc(r.kodeSKPD) : '<span class="badge warn">Kosong</span>') + '</td>' +
+                      '<td class="mono" style="text-align:center">' + esc(it.noSp2d) + '</td>' +
+                      '<td class="mono">' + esc(r.nomor || '-') + '</td>' +
+                      '<td>' + esc(r.tanggalSP2D || '-') + '</td>' +
+                      '<td class="mono">' + esc(r.sub || '-') + '</td>' +
+                      '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kode || '-') + '</td>' +
+                      '<td>' + sdCell + '</td>' +
+                      '<td>' + (r.rekeningTujuan ? '<span class="badge info">' + esc(r.rekeningTujuan) + '</span>' : '<span class="muted">-</span>') + '</td>' +
+                      '<td class="num" style="font-weight:700">' + fmtRp(r.nilai) + '</td>' +
+                      '<td class="muted" style="font-size:11.5px">' + esc(r.file) + '</td>' +
+                      '</tr>';
+                  }).join('');
+                }
+
+                var pager = document.getElementById('pagerSp2d');
+                pager.innerHTML =
+                  '<span class="muted">Menampilkan ' + fmtNum(filtered.length ? startIdx + 1 : 0) + '–' + fmtNum(Math.min(startIdx + PER_PAGE, filtered.length)) + ' dari ' + fmtNum(filtered.length) + ' baris</span>' +
+                  '<div style="display:flex;gap:6px;align-items:center">' +
+                  '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dPrev"' + (SP2D_STATE.page <= 1 ? ' disabled' : '') + '>Sebelumnya</button>' +
+                  '<span class="mono" style="font-size:12px">Hal ' + SP2D_STATE.page + ' / ' + totalPages + '</span>' +
+                  '<button type="button" class="btn btn-outline btn-sm" id="btnSp2dNext"' + (SP2D_STATE.page >= totalPages ? ' disabled' : '') + '>Berikutnya</button>' +
+                  '</div>';
+                var bPrev = document.getElementById('btnSp2dPrev');
+                var bNext = document.getElementById('btnSp2dNext');
+                if (bPrev) bPrev.onclick = function () { if (SP2D_STATE.page > 1) { SP2D_STATE.page--; renderHasil(); } };
+                if (bNext) bNext.onclick = function () { if (SP2D_STATE.page < totalPages) { SP2D_STATE.page++; renderHasil(); } };
+
+                document.getElementById('sp2dLogCount').textContent = fmtNum(SP2D_STATE.logs.length);
+                document.getElementById('sp2dLogBox').textContent = SP2D_STATE.logs.length ? SP2D_STATE.logs.join('\n') : 'Belum ada log.';
+              }
+
+              function eksekusiSimpanLra(ev, batchName, periode, warnPolicy) {
+                var btn = document.getElementById('btnSp2dSimpanLra');
+                btn.disabled = true;
+                progWrap.classList.remove('hidden');
+
+                var cleanItems = ev.cleanItems;
+                var rowsToSend = w.Sp2dExtractor.buildLraRows(ev.cleanRows);
+                var totalVal = ev.cleanNilai;
+                var CHUNK = 500;
+                var totalChunks = Math.max(1, Math.ceil(rowsToSend.length / CHUNK));
+                var curUser = w.API.getUser();
+                var petugasTag = 'Auto SP2D PDF' + ((curUser && curUser.email) ? (' (' + curUser.email + ')') : '');
+
+                var allTx = [];
+                cleanItems.forEach(function (it) {
+                  var r = it.row;
+                  var sd = it.sdEval;
+                  if (!sd.sumberPdf || !r.nomor) return;
+                  if (sd.isWarning && warnPolicy === 'APBD') return;
+                  var keyRek = String(r.kodeSKPD || '').trim() + '|' + String(r.sub || '').trim() + '|' + String(r.kode || '').trim();
+                  allTx.push({
+                    kunci: String(r.nomor).trim() + '|' + keyRek,
+                    sumberTerpilih: sd.sumberPdf,
+                    petugas: petugasTag
                   });
                 });
-              });
-              return chain;
-            }).then(function () {
-              SP2D_STATE.periode = sp2dDeteksiPeriode(SP2D_STATE.rows);
-              progLabel.textContent = 'Memeriksa data ganda ke database Supabase...';
-              progPct.textContent = '95%';
-              progFill.style.width = '95%';
-              return cekDuplikatKeDb(SP2D_STATE.rows, SP2D_STATE.batchName);
-            }).then(function (dbMap) {
-              SP2D_STATE.dbDupMap = dbMap || {};
-              progPct.textContent = '100%';
-              progFill.style.width = '100%';
-              progLabel.textContent = 'Ekstraksi & pengecekan duplikat selesai.';
-              btn.disabled = false;
-              statusEl.textContent = 'Selesai. ' + fmtNum(SP2D_STATE.rows.length) + ' baris rekening ditemukan dari ' + fmtNum(files.length) + ' file PDF' + (SP2D_STATE.failCount ? (' (' + SP2D_STATE.failCount + ' gagal)') : '') + '.';
-              renderHasil();
-              showToast('Ekstraksi selesai: ' + fmtNum(SP2D_STATE.rows.length) + ' baris rekening ditemukan.', 'ok');
-            }, function (err) {
-              btn.disabled = false;
-              progWrap.classList.add('hidden');
-              statusEl.textContent = 'Gagal memproses PDF: ' + err.message;
-              showToast('Gagal memproses PDF: ' + err.message, 'err');
-            });
-          };
 
-          // --- Tombol Bersihkan ---
-          document.getElementById('btnSp2dClear').onclick = function () {
-            SP2D_STATE.files = [];
-            SP2D_STATE.rows = [];
-            SP2D_STATE.logs = [];
-            SP2D_STATE.fileCount = 0;
-            SP2D_STATE.warnCount = 0;
-            SP2D_STATE.failCount = 0;
-            SP2D_STATE.dbDupMap = {};
-            SP2D_STATE.batchName = '';
-            SP2D_STATE.periode = '';
-            SP2D_STATE.q = '';
-            SP2D_STATE.filterStatus = 'ALL';
-            SP2D_STATE.page = 1;
-            SP2D_STATE.lastSaved = null;
-            tampilDaftarFile();
-            progWrap.classList.add('hidden');
-            statusEl.textContent = 'Siap. Pilih file PDF atau folder SP2D lalu klik Proses Ekstrak PDF.';
-            renderHasil();
-          };
+                progLabel.textContent = 'Menyimpan ' + fmtNum(ev.sp2dBaruCount) + ' SP2D baru (' + fmtNum(rowsToSend.length) + ' baris)...';
+                progPct.textContent = '20%';
+                progFill.style.width = '20%';
 
-          // --- Input & Filter Pratinjau ---
-          inpBatch.oninput = function () { SP2D_STATE.batchName = this.value; };
-          inpPeriode.oninput = function () { SP2D_STATE.periode = this.value; };
-          chkStrict.onchange = function () { SP2D_STATE.strictDup = this.checked; renderHasil(); };
-          inpCari.oninput = function () { SP2D_STATE.q = this.value; SP2D_STATE.page = 1; renderHasil(); };
-          selFilter.onchange = function () { SP2D_STATE.filterStatus = this.value; SP2D_STATE.page = 1; renderHasil(); };
-
-          document.getElementById('btnSp2dRecheckDup').onclick = function () {
-            if (!SP2D_STATE.rows.length) return;
-            var bName = (inpBatch.value || '').trim() || SP2D_STATE.batchName;
-            showToast('Memeriksa ulang duplikat ke Supabase...', '');
-            cekDuplikatKeDb(SP2D_STATE.rows, bName).then(function (dbMap) {
-              SP2D_STATE.dbDupMap = dbMap || {};
-              renderHasil();
-              showToast('Pengecekan duplikat diperbarui.', 'ok');
-            });
-          };
-
-          // --- Tombol Proses & Simpan ke LRA (Supabase) ---
-          document.getElementById('btnSp2dSimpanLra').onclick = function () {
-            if (!SP2D_STATE.rows.length) return;
-            var batchName = (inpBatch.value || '').trim() || ('SP2D_PDF_' + new Date().toISOString().slice(0, 10));
-            var periode = (inpPeriode.value || '').trim() || sp2dDeteksiPeriode(SP2D_STATE.rows);
-            SP2D_STATE.batchName = batchName;
-            SP2D_STATE.periode = periode;
-
-            var btn = document.getElementById('btnSp2dSimpanLra');
-            btn.disabled = true;
-            progWrap.classList.remove('hidden');
-            progLabel.textContent = 'Validasi akhir anti data ganda ke Supabase...';
-            progPct.textContent = '10%';
-            progFill.style.width = '10%';
-
-            cekDuplikatKeDb(SP2D_STATE.rows, batchName).then(function (dbMap) {
-              SP2D_STATE.dbDupMap = dbMap || {};
-              var ev = evaluasiBaris();
-              if (!ev.cleanRows.length) {
-                btn.disabled = false;
-                progWrap.classList.add('hidden');
-                renderHasil();
-                showToast('Semua baris sudah tercatat di database LRA (data ganda). Tidak ada baris baru untuk disimpan.', 'err');
-                return;
+                return w.T('lra.uploadStart', {
+                  fileName: batchName,
+                  periode: periode,
+                  validRows: rowsToSend.length,
+                  totalNilai: totalVal
+                }).then(function (metaLra) {
+                  var cChain = Promise.resolve();
+                  for (var c = 0; c < totalChunks; c++) {
+                    (function (ci) {
+                      var slice = rowsToSend.slice(ci * CHUNK, (ci + 1) * CHUNK);
+                      var isLast = (ci === totalChunks - 1);
+                      cChain = cChain.then(function () {
+                        var pct = 20 + Math.round(((ci + 1) / totalChunks) * 75);
+                        progLabel.textContent = isLast
+                          ? 'Menyimpan bagian terakhir & menyinkronkan Sumber Dana SP2D + APBD...'
+                          : ('Mengirim data LRA bagian ' + (ci + 1) + '/' + totalChunks + '...');
+                        progPct.textContent = pct + '%';
+                        progFill.style.width = pct + '%';
+                        return w.T('lra.uploadBatch', {
+                          fileId: metaLra && metaLra.fileId,
+                          fileName: batchName,
+                          rows: slice,
+                          txMappings: isLast ? allTx : [],
+                          isLast: isLast
+                        });
+                      });
+                    })(c);
+                  }
+                  return cChain;
+                }).then(function () {
+                  progPct.textContent = '100%';
+                  progFill.style.width = '100%';
+                  progLabel.textContent = 'Selesai! SP2D baru berhasil disimpan ke LRA.';
+                  var warnNote = ev.warnItems.length
+                    ? (warnPolicy === 'APBD'
+                      ? ('(' + fmtNum(ev.warnItems.length) + ' baris warning dikoreksi mengikuti APBD Aktif.)')
+                      : ('(' + fmtNum(ev.warnItems.length) + ' baris warning tetap mengikuti Sumber Dana SP2D.)'))
+                    : '';
+                  SP2D_STATE.lastSaved = {
+                    batchName: batchName,
+                    savedSp2d: ev.sp2dBaruCount,
+                    savedRows: rowsToSend.length,
+                    savedVal: totalVal,
+                    elimSp2d: ev.sp2dElimTotal,
+                    elimRows: ev.elimTotalRows,
+                    warnNote: warnNote
+                  };
+                  return cekSp2dDanApbd(SP2D_STATE.rows).then(function (fresh) {
+                    SP2D_STATE.existingSp2dMap = fresh.existingSp2dMap;
+                    SP2D_STATE.apbdMap = fresh.apbdMap;
+                    btn.disabled = false;
+                    renderHasil();
+                    var msg = fmtNum(ev.sp2dBaruCount) + ' SP2D baru (' + fmtNum(rowsToSend.length) + ' baris) disimpan ke LRA' +
+                      (ev.sp2dElimTotal ? ('; ' + fmtNum(ev.sp2dElimTotal) + ' SP2D sama otomatis dieliminasi.') : '!');
+                    showToast(msg, 'ok');
+                    w.Q('app.boot', {}, { diam: true }).then(function (nb) {
+                      if (nb) { BOOT = nb; gambarSidebar(); }
+                    }, function () { });
+                  });
+                }).catch(function (err) {
+                  btn.disabled = false;
+                  progWrap.classList.add('hidden');
+                  showToast('Gagal menyimpan ke LRA: ' + (err && err.message ? err.message : String(err)), 'err');
+                });
               }
 
-              var rowsToSend = w.Sp2dExtractor.buildLraRows(ev.cleanRows);
-              var totalVal = ev.cleanNilai;
-              var CHUNK = 500;
-              var totalChunks = Math.max(1, Math.ceil(rowsToSend.length / CHUNK));
+              // --- Event Listener Unggah & Drag-Drop ---
+              inpFiles.onchange = function () { gabungPdfFiles(inpFiles.files); inpFiles.value = ''; };
+              inpFolder.onchange = function () {
+                if (inpFolder.files && inpFolder.files.length) {
+                  var firstPath = inpFolder.files[0].webkitRelativePath || '';
+                  var folderRoot = firstPath.split('/')[0];
+                  if (folderRoot && !SP2D_STATE.batchName) SP2D_STATE.batchName = 'SP2D_' + folderRoot;
+                }
+                gabungPdfFiles(inpFolder.files);
+                inpFolder.value = '';
+              };
+              ['dragenter', 'dragover'].forEach(function (ev) {
+                dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('drag'); });
+              });
+              ['dragleave', 'drop'].forEach(function (ev) {
+                dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('drag'); });
+              });
+              dz.addEventListener('drop', function (e) {
+                if (e.dataTransfer && e.dataTransfer.files) gabungPdfFiles(e.dataTransfer.files);
+              });
 
-              progLabel.textContent = 'Membuat batch LRA "' + batchName + '" (' + fmtNum(rowsToSend.length) + ' baris bersih)...';
-              progPct.textContent = '20%';
-              progFill.style.width = '20%';
+              // --- Tombol Proses Ekstrak PDF ---
+              document.getElementById('btnSp2dProses').onclick = function () {
+                var files = SP2D_STATE.files || [];
+                if (!files.length) {
+                  showToast('Silakan pilih file PDF atau folder SP2D terlebih dahulu.', 'err');
+                  return;
+                }
+                var btn = document.getElementById('btnSp2dProses');
+                btn.disabled = true;
+                SP2D_STATE.rows = [];
+                SP2D_STATE.logs = [];
+                SP2D_STATE.fileCount = files.length;
+                SP2D_STATE.warnCount = 0;
+                SP2D_STATE.failCount = 0;
+                SP2D_STATE.existingSp2dMap = {};
+                SP2D_STATE.apbdMap = {};
+                SP2D_STATE.lastSaved = null;
+                SP2D_STATE.page = 1;
 
-              return w.T('lra.uploadStart', {
-                fileName: batchName,
-                periode: periode,
-                validRows: rowsToSend.length,
-                totalNilai: totalVal
-              }).then(function (metaLra) {
-                var cChain = Promise.resolve();
-                for (var c = 0; c < totalChunks; c++) {
-                  (function (ci) {
-                    var slice = rowsToSend.slice(ci * CHUNK, (ci + 1) * CHUNK);
-                    var isLast = (ci === totalChunks - 1);
-                    cChain = cChain.then(function () {
-                      var pct = 20 + Math.round(((ci + 1) / totalChunks) * 75);
-                      progLabel.textContent = isLast
-                        ? 'Menyimpan bagian terakhir & mencocokkan Sumber Dana APBD Aktif...'
-                        : ('Mengirim data LRA bagian ' + (ci + 1) + '/' + totalChunks + '...');
+                progWrap.classList.remove('hidden');
+                progLabel.textContent = 'Memuat mesin pembaca PDF (PDF.js)...';
+                progPct.textContent = '0%';
+                progFill.style.width = '0%';
+                statusEl.textContent = 'Menyiapkan ekstraksi ' + fmtNum(files.length) + ' file PDF...';
+
+                var extraSkpd = b.skpdList || [];
+                var extraSumber = b.sumberList || [];
+                var folderRoot = (files[0].webkitRelativePath || '').split('/')[0];
+                SP2D_STATE.batchName = folderRoot
+                  ? ('SP2D_' + folderRoot + '_' + new Date().toISOString().slice(0, 10))
+                  : ('SP2D_PDF_' + new Date().toISOString().slice(0, 10));
+
+                w.Sp2dExtractor.ensurePdfJs().then(function () {
+                  var chain = Promise.resolve();
+                  files.forEach(function (f, i) {
+                    chain = chain.then(function () {
+                      var pct = Math.round(((i + 1) / files.length) * 85);
+                      progLabel.textContent = 'Memproses ' + (i + 1) + '/' + files.length + ': ' + f.name;
                       progPct.textContent = pct + '%';
                       progFill.style.width = pct + '%';
-                      return w.T('lra.uploadBatch', {
-                        fileId: metaLra && metaLra.fileId,
-                        fileName: batchName,
-                        rows: slice,
-                        isLast: isLast
+                      statusEl.textContent = 'Memproses ' + (i + 1) + '/' + files.length + ': ' + f.name;
+
+                      return w.Sp2dExtractor.pdfText(f).then(function (text) {
+                        var p = w.Sp2dExtractor.parseSP2D(text, f.name, extraSkpd, extraSumber, i);
+                        SP2D_STATE.logs.push('FILE: ' + f.name + ' (' + text.length + ' karakter)');
+                        SP2D_STATE.logs.push('  SKPD: ' + (p.skpd || '(tidak ditemukan)') + ' | Kode: ' + (p.kodeSKPD || '(kosong)'));
+                        SP2D_STATE.logs.push('  No SP2D: ' + (p.nomor || '(tidak ditemukan)') + ' | Tgl: ' + (p.tanggalSP2D || '(kosong)'));
+                        SP2D_STATE.logs.push('  Sub Keg: ' + (p.sub || '(tidak ditemukan)') + ' | Rek Tujuan: ' + (p.rekeningTujuan || '-'));
+                        SP2D_STATE.logs.push('  Tabel rekening: ' + (p.tableFound ? 'ditemukan' : 'tidak ditemukan') + ' | Baris: ' + p.result.length);
+                        p.result.forEach(function (x) {
+                          SP2D_STATE.logs.push('    ' + x.kode + ' = ' + fmtRp(x.nilai) + ' | Sumber PDF: ' + (x.sumberPdf || '- (kosong, fallback APBD)'));
+                        });
+                        if (!p.result.length) {
+                          SP2D_STATE.warnCount++;
+                          SP2D_STATE.logs.push('  PERINGATAN: Tidak ada baris rekening yang dapat diekstrak.');
+                        } else {
+                          SP2D_STATE.rows = SP2D_STATE.rows.concat(p.result);
+                        }
+                      }, function (err) {
+                        SP2D_STATE.failCount++;
+                        SP2D_STATE.logs.push('ERROR ' + f.name + ': ' + (err && err.message ? err.message : String(err)));
                       });
                     });
-                  })(c);
-                }
-                return cChain;
-              }).then(function () {
-                progPct.textContent = '100%';
-                progFill.style.width = '100%';
-                progLabel.textContent = 'Selesai! Data SP2D telah tersimpan ke LRA & dicocokkan dengan APBD Aktif.';
-                SP2D_STATE.lastSaved = {
-                  batchName: batchName,
-                  savedRows: rowsToSend.length,
-                  savedVal: totalVal,
-                  skippedDup: ev.dupTotal
-                };
-                // Segarkan status duplikat agar baris yang baru disimpan langsung tertanda sudah di DB
-                return cekDuplikatKeDb(SP2D_STATE.rows, '__after_save__').then(function (freshMap) {
-                  SP2D_STATE.dbDupMap = freshMap || {};
+                  });
+                  return chain;
+                }).then(function () {
+                  SP2D_STATE.periode = sp2dDeteksiPeriode(SP2D_STATE.rows);
+                  progLabel.textContent = 'Mencocokkan Sumber Dana dengan APBD Aktif & memeriksa Nomor SP2D di LRA...';
+                  progPct.textContent = '94%';
+                  progFill.style.width = '94%';
+                  return cekSp2dDanApbd(SP2D_STATE.rows);
+                }).then(function (checked) {
+                  SP2D_STATE.existingSp2dMap = checked.existingSp2dMap;
+                  SP2D_STATE.apbdMap = checked.apbdMap;
+                  progPct.textContent = '100%';
+                  progFill.style.width = '100%';
+                  progLabel.textContent = 'Ekstraksi, validasi APBD & pengecekan Nomor SP2D selesai.';
                   btn.disabled = false;
+                  var ev = evaluasiBaris();
+                  statusEl.textContent = 'Selesai. ' + fmtNum(ev.sp2dBaruCount) + ' SP2D baru (' + fmtNum(ev.cleanRows.length) + ' baris)' +
+                    (ev.sp2dElimTotal ? (', ' + fmtNum(ev.sp2dElimTotal) + ' SP2D sama tereliminasi') : '') +
+                    (ev.warnItems.length ? (', ' + fmtNum(ev.warnItems.length) + ' WARNING Beda APBD!') : '') + '.';
                   renderHasil();
-                  showToast(fmtNum(rowsToSend.length) + ' baris SP2D berhasil diproses menjadi LRA & dicocokkan dengan APBD!', 'ok');
-                  // Muat ulang boot agar badge antrean Multi Sumber di Sidebar langsung terupdate
-                  w.Q('app.boot', {}, { diam: true }).then(function (nb) {
-                    if (nb) { BOOT = nb; gambarSidebar(); }
-                  }, function () { });
+                  if (ev.warnItems.length) {
+                    showToast('Ekstraksi selesai: ditemukan ' + fmtNum(ev.warnItems.length) + ' baris WARNING Sumber Dana tidak sesuai APBD!', 'err');
+                  } else {
+                    showToast('Ekstraksi selesai: ' + fmtNum(ev.sp2dBaruCount) + ' SP2D baru siap disimpan ke LRA.', 'ok');
+                  }
+                }, function (err) {
+                  btn.disabled = false;
+                  progWrap.classList.add('hidden');
+                  statusEl.textContent = 'Gagal memproses PDF: ' + err.message;
+                  showToast('Gagal memproses PDF: ' + err.message, 'err');
                 });
-              });
-            }).catch(function (err) {
-              btn.disabled = false;
-              progWrap.classList.add('hidden');
-              showToast('Gagal menyimpan ke LRA: ' + (err && err.message ? err.message : String(err)), 'err');
+              };
+
+              // --- Tombol Bersihkan ---
+              document.getElementById('btnSp2dClear').onclick = function () {
+                SP2D_STATE.files = [];
+                SP2D_STATE.rows = [];
+                SP2D_STATE.logs = [];
+                SP2D_STATE.fileCount = 0;
+                SP2D_STATE.warnCount = 0;
+                SP2D_STATE.failCount = 0;
+                SP2D_STATE.existingSp2dMap = {};
+                SP2D_STATE.apbdMap = {};
+                SP2D_STATE.batchName = '';
+                SP2D_STATE.periode = '';
+                SP2D_STATE.q = '';
+                SP2D_STATE.filterStatus = 'ALL';
+                SP2D_STATE.page = 1;
+                SP2D_STATE.lastSaved = null;
+                tampilDaftarFile();
+                progWrap.classList.add('hidden');
+                statusEl.textContent = 'Siap. Pilih file PDF atau folder SP2D lalu klik Proses Ekstrak PDF.';
+                renderHasil();
+              };
+
+              // --- Input & Filter Pratinjau ---
+              inpBatch.oninput = function () { SP2D_STATE.batchName = this.value; };
+              inpPeriode.oninput = function () { SP2D_STATE.periode = this.value; };
+              inpCari.oninput = function () { SP2D_STATE.q = this.value; SP2D_STATE.page = 1; renderHasil(); };
+              selFilter.onchange = function () { SP2D_STATE.filterStatus = this.value; SP2D_STATE.page = 1; renderHasil(); };
+
+              document.getElementById('btnSp2dRecheck').onclick = function () {
+                if (!SP2D_STATE.rows.length) return;
+                showToast('Menyegarkan cek Nomor SP2D LRA & pencocokan APBD Aktif...', '');
+                cekSp2dDanApbd(SP2D_STATE.rows).then(function (fresh) {
+                  SP2D_STATE.existingSp2dMap = fresh.existingSp2dMap;
+                  SP2D_STATE.apbdMap = fresh.apbdMap;
+                  renderHasil();
+                  showToast('Validasi LRA & APBD diperbarui.', 'ok');
+                });
+              };
+
+              // --- Tombol Proses & Simpan SP2D Baru ke LRA (Auto-Eliminasi Senyap + Konfirmasi jika ada Warning APBD) ---
+              document.getElementById('btnSp2dSimpanLra').onclick = function () {
+                if (!SP2D_STATE.rows.length) return;
+                var batchName = (inpBatch.value || '').trim() || ('SP2D_PDF_' + new Date().toISOString().slice(0, 10));
+                var periode = (inpPeriode.value || '').trim() || sp2dDeteksiPeriode(SP2D_STATE.rows);
+                SP2D_STATE.batchName = batchName;
+                SP2D_STATE.periode = periode;
+
+                var btn = document.getElementById('btnSp2dSimpanLra');
+                btn.disabled = true;
+                progWrap.classList.remove('hidden');
+                progLabel.textContent = 'Memeriksa Nomor SP2D terbaru di LRA & APBD Aktif...';
+                progPct.textContent = '10%';
+                progFill.style.width = '10%';
+
+                cekSp2dDanApbd(SP2D_STATE.rows).then(function (fresh) {
+                  SP2D_STATE.existingSp2dMap = fresh.existingSp2dMap;
+                  SP2D_STATE.apbdMap = fresh.apbdMap;
+                  var ev = evaluasiBaris();
+                  renderHasil();
+
+                  if (!ev.cleanRows.length) {
+                    btn.disabled = false;
+                    progWrap.classList.add('hidden');
+                    showToast('Seluruh ' + fmtNum(ev.sp2dElimTotal) + ' Nomor SP2D sudah tercatat di Data LRA (otomatis dieliminasi). Tidak ada SP2D baru.', '');
+                    return;
+                  }
+
+                  // Jika TIDAK ada Warning Beda APBD -> langsung simpan tanpa modal!
+                  if (!ev.warnItems.length) {
+                    return eksekusiSimpanLra(ev, batchName, periode, 'SP2D');
+                  }
+
+                  // Jika ADA Warning Beda APBD -> tampilkan modal konfirmasi pengaman
+                  btn.disabled = false;
+                  progWrap.classList.add('hidden');
+                  var rowsPreview = ev.warnItems.slice(0, 8).map(function (it) {
+                    return '<tr>' +
+                      '<td><strong>' + esc(it.row.skpd) + '</strong><div class="mono muted">' + esc(it.row.nomor) + '</div></td>' +
+                      '<td class="mono">' + esc(it.row.sub) + '<br><span style="color:var(--c-info-text)">' + esc(it.row.kode) + '</span></td>' +
+                      '<td style="color:var(--c-err-text);font-weight:700">' + esc(it.sdEval.sumberPdf) + '</td>' +
+                      '<td>' + (it.sdEval.kandidatApbd.length ? esc(it.sdEval.kandidatApbd.join(', ')) : '<span class="muted">Tidak ada di APBD Aktif</span>') + '</td>' +
+                      '</tr>';
+                  }).join('');
+
+                  var htmlWarn =
+                    '<div class="banner err" style="margin-bottom:12px"><div><strong>Ditemukan ' + fmtNum(ev.warnItems.length) + ' baris Sumber Dana di SP2D yang TIDAK ditemukan pada APBD Aktif!</strong>' +
+                    '<div style="font-size:12px;margin-top:3px">Pilih bagaimana sistem memproses baris warning tersebut sebelum menyimpan ' + fmtNum(ev.sp2dBaruCount) + ' SP2D baru ke LRA:</div></div></div>' +
+                    '<div class="tbl-wrap" style="max-height:200px;overflow:auto;margin-bottom:12px"><table><thead><tr>' +
+                    '<th>SKPD & No. SP2D</th><th>Sub Keg & Rekening</th><th>Di SP2D</th><th>Di APBD Aktif</th>' +
+                    '</tr></thead><tbody>' + rowsPreview + '</tbody></table></div>' +
+                    (ev.warnItems.length > 8 ? ('<div class="muted" style="font-size:12px;margin-bottom:10px">… dan ' + fmtNum(ev.warnItems.length - 8) + ' baris warning lainnya.</div>') : '') +
+                    '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border);font-size:13px">' +
+                    '<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer"><input type="radio" name="sp2dWarnPolicy" value="SP2D" checked style="margin-top:3px" />' +
+                    '<span><strong>Tetap ikuti Sumber Dana dari SP2D</strong> (tetap disimpan <code>FINAL</code> sesuai teks SP2D; dapat diedit sewaktu-waktu di Data Realisasi)</span></label>' +
+                    '<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer"><input type="radio" name="sp2dWarnPolicy" value="APBD" style="margin-top:3px" />' +
+                    '<span><strong>Koreksi otomatis ikuti APBD Aktif</strong> (abaikan Sumber Dana SP2D pada baris warning; sistem memakai Sumber Dana APBD / masuk antrean Multi Sumber)</span></label>' +
+                    '</div>';
+
+                  openModal({
+                    title: 'Warning: Sumber Dana SP2D Tidak Ditemukan di APBD',
+                    html: htmlWarn,
+                    okText: 'Lanjutkan Simpan ke LRA',
+                    onConfirm: function (close) {
+                      var picked = document.querySelector('input[name="sp2dWarnPolicy"]:checked');
+                      var policy = picked ? picked.value : 'SP2D';
+                      close();
+                      return eksekusiSimpanLra(ev, batchName, periode, policy);
+                    }
+                  });
+                }).catch(function (err) {
+                  btn.disabled = false;
+                  progWrap.classList.add('hidden');
+                  showToast('Gagal memeriksa data: ' + (err && err.message ? err.message : String(err)), 'err');
+                });
+              };
+
+              // --- Tombol Unduh CSV (11 Kolom termasuk Sumber Dana & Status Cek APBD) ---
+              document.getElementById('btnSp2dCsv').onclick = function () {
+                if (!SP2D_STATE.rows.length) {
+                  showToast('Belum ada hasil ekstraksi PDF.', 'err');
+                  return;
+                }
+                var ev = evaluasiBaris();
+                var header = ['Nama SKPD', 'Kode SKPD', 'No. SP2D', 'Nomor SP2D', 'Tanggal SP2D', 'Kode Sub Kegiatan', 'Kode Rekening', 'REKENING TUJUAN', 'Sumber Dana', 'Status Cek APBD', 'Nilai'];
+                var data = w.Sp2dExtractor.buildExportRows(ev.annotated);
+                var records = [header].concat(data);
+                var csv = '\uFEFF' + records.map(function (rec) {
+                  return rec.map(function (val) {
+                    return '"' + String(val === null || val === undefined ? '' : val).replace(/"/g, '""') + '"';
+                  }).join(';');
+                }).join('\r\n');
+                var fname = 'Hasil_SP2D_' + new Date().toISOString().slice(0, 10) + '.csv';
+                var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url; a.download = fname; a.style.display = 'none';
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                showToast('CSV hasil SP2D + cek APBD berhasil diunduh: ' + fname, 'ok');
+              };
+
+              // --- Tombol Unduh Excel (.xlsx) ---
+              document.getElementById('btnSp2dXlsx').onclick = function () {
+                if (!SP2D_STATE.rows.length) {
+                  showToast('Belum ada hasil ekstraksi PDF.', 'err');
+                  return;
+                }
+                if (typeof XLSX === 'undefined') {
+                  showToast('Pustaka Excel (SheetJS) belum siap. Gunakan tombol Unduh CSV.', 'err');
+                  return;
+                }
+                var ev = evaluasiBaris();
+                var header = ['Nama SKPD', 'Kode SKPD', 'No. SP2D', 'Nomor SP2D', 'Tanggal SP2D', 'Kode Sub Kegiatan', 'Kode Rekening', 'REKENING TUJUAN', 'Sumber Dana', 'Status Cek APBD', 'Nilai'];
+                var data = w.Sp2dExtractor.buildExportRows(ev.annotated);
+                var ws = XLSX.utils.aoa_to_sheet([header].concat(data));
+                var wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Hasil_SP2D');
+                var fname = 'Hasil_SP2D_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+                XLSX.writeFile(wb, fname);
+                showToast('Excel hasil SP2D + cek APBD berhasil diunduh: ' + fname, 'ok');
+              };
+
+              // Pulihkan tampilan jika sebelumnya sudah ada hasil ekstraksi di sesi ini
+              tampilDaftarFile();
+              renderHasil();
             });
-          };
-
-          // --- Tombol Unduh CSV (Format SP2D 9 Kolom ; UTF-8 BOM) ---
-          document.getElementById('btnSp2dCsv').onclick = function () {
-            if (!SP2D_STATE.rows.length) {
-              showToast('Belum ada hasil ekstraksi PDF.', 'err');
-              return;
-            }
-            var header = ['Nama SKPD', 'Kode SKPD', 'No. SP2D', 'Nomor SP2D', 'Tanggal SP2D', 'Kode Sub Kegiatan', 'Kode Rekening', 'REKENING TUJUAN', 'Nilai'];
-            var data = w.Sp2dExtractor.buildExportRows(SP2D_STATE.rows);
-            var records = [header].concat(data);
-            var csv = '\uFEFF' + records.map(function (rec) {
-              return rec.map(function (val) {
-                return '"' + String(val === null || val === undefined ? '' : val).replace(/"/g, '""') + '"';
-              }).join(';');
-            }).join('\r\n');
-            var fname = 'Hasil_SP2D_' + new Date().toISOString().slice(0, 10) + '.csv';
-            var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url; a.download = fname; a.style.display = 'none';
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-            showToast('CSV arsip berhasil diunduh: ' + fname, 'ok');
-          };
-
-          // --- Tombol Unduh Excel (.xlsx 9 Kolom) ---
-          document.getElementById('btnSp2dXlsx').onclick = function () {
-            if (!SP2D_STATE.rows.length) {
-              showToast('Belum ada hasil ekstraksi PDF.', 'err');
-              return;
-            }
-            if (typeof XLSX === 'undefined') {
-              showToast('Pustaka Excel (SheetJS) belum siap. Gunakan tombol Unduh CSV.', 'err');
-              return;
-            }
-            var header = ['Nama SKPD', 'Kode SKPD', 'No. SP2D', 'Nomor SP2D', 'Tanggal SP2D', 'Kode Sub Kegiatan', 'Kode Rekening', 'REKENING TUJUAN', 'Nilai'];
-            var data = w.Sp2dExtractor.buildExportRows(SP2D_STATE.rows);
-            var ws = XLSX.utils.aoa_to_sheet([header].concat(data));
-            var wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Hasil_SP2D');
-            var fname = 'Hasil_SP2D_' + new Date().toISOString().slice(0, 10) + '.xlsx';
-            XLSX.writeFile(wb, fname);
-            showToast('Excel arsip berhasil diunduh: ' + fname, 'ok');
-          };
-
-          // Pulihkan tampilan jika sebelumnya sudah ada hasil ekstraksi di sesi ini
-          tampilDaftarFile();
-          renderHasil();
-          });
           });
         }
       });
