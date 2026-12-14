@@ -1461,7 +1461,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.4.0',
+      APP_VERSION: '3.6.0',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -1521,6 +1521,7 @@
       var _sbUrlCache = '';
       var _sbKeyCache = '';
       var _currentUser = null;
+      var _userProfile = null;
 
       // State dummy minimalis HANYA dipakai jika IS_PREVIEW === true
       var PREVIEW_DB = IS_PREVIEW ? {
@@ -1673,6 +1674,10 @@
               key_rek: String(r[0] || ''),
               kode_skpd: String(r[1] || ''),
               nama_skpd: String(r[2] || ''),
+              kode_program: String(r[13] || ''),
+              nama_program: String(r[14] || ''),
+              kode_kegiatan: String(r[15] || ''),
+              nama_kegiatan: String(r[16] || ''),
               kode_sub_keg: String(r[3] || ''),
               nama_sub_keg: String(r[4] || ''),
               kode_rek: String(r[5] || ''),
@@ -1777,6 +1782,7 @@
                 kode_rek: kr,
                 sumber_dana: 'Memproses...',
                 nilai: Number(r[7]) || 0,
+                nilai_setoran: Number(r[8]) || 0,
                 status_sumber: 'UNMATCHED',
                 sumber_file: fname,
                 key_rek: ks + '|' + ksub + '|' + kr,
@@ -1828,14 +1834,17 @@
               return {
                 id: r.id, namaSkpd: r.nama_skpd, kodeSkpd: r.kode_skpd, noSp2d: r.no_sp2d,
                 nomorSp2d: r.nomor_sp2d, tanggalSp2d: r.tanggal_sp2d, kodeSubKeg: r.kode_sub_keg,
-                kodeRek: r.kode_rek, sumberDana: r.sumber_dana, nilai: Number(r.nilai) || 0,
+                kodeRek: r.kode_rek, sumberDana: r.sumber_dana,
+                nilai: Number(r.nilai) || 0,
+                nilaiSetoran: Number(r.nilai_setoran) || 0,
                 statusSumber: r.status_sumber, sumberFile: r.sumber_file, keyRek: r.key_rek,
                 kandidat: r.kandidat_sumber || []
               };
             });
             var tot = res.count || 0;
             var sumHal = items.reduce(function (a, b) { return a + b.nilai; }, 0);
-            return { total: tot, page: page, limit: limit, totalPages: Math.max(1, Math.ceil(tot / limit)), sumNilai: sumHal, items: items };
+            var sumSetHal = items.reduce(function (a, b) { return a + b.nilaiSetoran; }, 0);
+            return { total: tot, page: page, limit: limit, totalPages: Math.max(1, Math.ceil(tot / limit)), sumNilai: sumHal, sumSetoran: sumSetHal, items: items };
           });
         }
 
@@ -1880,6 +1889,19 @@
           return sb.rpc('rpc_edit_sumber_lra', {
             p_row_id: Number(p.rowId),
             p_sumber: p.sumberTerpilih,
+            p_scope: p.scope || 'ROW',
+            p_save_default: !!p.saveDefault,
+            p_allow_any: !!p.allowAny,
+            p_petugas: p.petugas || (_currentUser && _currentUser.email) || 'Perbendaharaan'
+          }).then(unwrap);
+        }
+
+        if (action === 'lra.editRow') {
+          return sb.rpc('rpc_edit_lra_row', {
+            p_row_id: Number(p.rowId),
+            p_nilai: (p.nilai !== undefined && p.nilai !== null) ? Number(p.nilai) : null,
+            p_nilai_setoran: (p.nilaiSetoran !== undefined && p.nilaiSetoran !== null) ? Number(p.nilaiSetoran) : null,
+            p_sumber: p.sumberTerpilih || null,
             p_scope: p.scope || 'ROW',
             p_save_default: !!p.saveDefault,
             p_allow_any: !!p.allowAny,
@@ -2004,7 +2026,7 @@
           var batchSz = 1000;
           var onProg = typeof p.onProgress === 'function' ? p.onProgress : function () { };
           function fetchPage(offset) {
-            var qy = sb.from('lra_data').select('nama_skpd,kode_skpd,no_sp2d,nomor_sp2d,tanggal_sp2d,kode_sub_keg,kode_rek,sumber_dana,nilai,status_sumber,sumber_file');
+            var qy = sb.from('lra_data').select('nama_skpd,kode_skpd,no_sp2d,nomor_sp2d,tanggal_sp2d,kode_sub_keg,kode_rek,sumber_dana,nilai,nilai_setoran,status_sumber,sumber_file');
             if (p.status && p.status !== 'ALL') qy = qy.eq('status_sumber', p.status);
             if (p.file) qy = qy.eq('sumber_file', p.file);
             if (p.skpd) qy = qy.eq('kode_skpd', p.skpd);
@@ -2084,6 +2106,84 @@
           return sb.from('log_pengajuan').delete().eq('id', p.id).then(unwrap);
         }
 
+        if (action === 'auth.meProfile') {
+          return sb.rpc('rpc_me_profile').then(unwrap);
+        }
+
+        if (action === 'laporan.realisasi') {
+          return sb.rpc('rpc_laporan_realisasi', {
+            p_skpd: p.skpd || '',
+            p_only_realized: p.onlyRealized !== false,
+            p_q: p.q || ''
+          }).then(unwrap);
+        }
+
+        if (action === 'apbd.patchProgKeg') {
+          var itemsPk = p.items || [];
+          var tId = p.tahapId;
+          if (!tId || !itemsPk.length) return Promise.resolve({ updated: 0 });
+          var chunksPk = [];
+          for (var pi = 0; pi < itemsPk.length; pi += 400) chunksPk.push(itemsPk.slice(pi, pi + 400));
+          var totUpd = 0;
+          var chPk = Promise.resolve();
+          chunksPk.forEach(function (part) {
+            chPk = chPk.then(function () {
+              return sb.rpc('rpc_apbd_patch_prog_keg', { p_tahap_id: tId, p_items: part }).then(unwrap);
+            }).then(function (r) { totUpd += Number((r && r.updated) || 0); });
+          });
+          return chPk.then(function () { return { updated: totUpd }; });
+        }
+
+        if (action === 'admin.listUsers') {
+          return sb.rpc('rpc_admin_list_users').then(unwrap);
+        }
+
+        if (action === 'admin.createUser') {
+          var em = String(p.email || '').trim().toLowerCase();
+          var pw = String(p.password || '');
+          var nm = String(p.nama || '').trim();
+          var rl = String(p.role || 'PENGGUNA').toUpperCase() === 'ADMIN' ? 'ADMIN' : 'PENGGUNA';
+          if (!em || !pw || pw.length < 6) {
+            return Promise.reject(new ApiError('VALIDASI', 'Email wajib diisi dan password minimal 6 karakter.'));
+          }
+          var creds = getCredentials();
+          var tmpSb = w.supabase.createClient(creds.url, creds.key, {
+            auth: {
+              persistSession: false,
+              autoRefreshToken: false,
+              detectSessionInUrl: false,
+              storageKey: 'sb-admin-signup-tmp-' + Date.now()
+            }
+          });
+          return tmpSb.auth.signUp({ email: em, password: pw }).then(function (res) {
+            if (res.error) throw new ApiError(res.error.code || 'AUTH', res.error.message);
+            var uid = (res.data && res.data.user && res.data.user.id) ? res.data.user.id : null;
+            return sb.rpc('rpc_admin_save_user', {
+              p_user_id: uid,
+              p_email: em,
+              p_nama: nm || em.split('@')[0],
+              p_role: rl,
+              p_is_aktif: true,
+              p_password: pw
+            }).then(unwrap);
+          });
+        }
+
+        if (action === 'admin.saveUser') {
+          return sb.rpc('rpc_admin_save_user', {
+            p_user_id: p.userId || null,
+            p_email: p.email || '',
+            p_nama: p.nama || '',
+            p_role: p.role || 'PENGGUNA',
+            p_is_aktif: p.isAktif !== false,
+            p_password: p.password ? String(p.password) : null
+          }).then(unwrap);
+        }
+
+        if (action === 'admin.deleteUser') {
+          return sb.rpc('rpc_admin_delete_user', { p_user_id: p.userId }).then(unwrap);
+        }
+
         return Promise.reject(new ApiError('NOT_FOUND', 'Aksi "' + action + '" tidak dikenali.'));
       }
 
@@ -2106,8 +2206,15 @@
           _sb = null;
         },
         getClient: getClient,
-        setUser: function (u) { _currentUser = u; },
+        setUser: function (u) { _currentUser = u; if (!u) _userProfile = null; },
         getUser: function () { return _currentUser; },
+        setProfile: function (pr) { _userProfile = pr || null; },
+        getProfile: function () { return _userProfile; },
+        isAdmin: function () {
+          if (_userProfile && typeof _userProfile.isAdmin === 'boolean') return !!_userProfile.isAdmin;
+          var em = (_currentUser && _currentUser.email) ? String(_currentUser.email).trim().toLowerCase() : '';
+          return em === 'hisyamrifai75@gmail.com';
+        },
         hangatkan: function () { /* PostgreSQL selalu hangat */ },
         panggil: function (action, payload, o) {
           o = o || {};
@@ -2177,7 +2284,13 @@
         logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
         lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
         edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
-        pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="12" y2="11"/>'
+        pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="12" y2="11"/>',
+        report: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/>',
+        users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+        eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
+        copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>'
       };
 
       return function (nama, ukuran) {
@@ -2558,7 +2671,8 @@
           'Tanggal SP2D',
           'Kode Sub Kegiatan',
           'Kode Rekening',
-          'Nilai'
+          'Nilai Realisasi',
+          'Nilai Setoran'
         ];
         var contoh1 = [
           'DINAS PERHUBUNGAN',
@@ -2568,7 +2682,8 @@
           '01-Jul-26',
           '2.15.01.2.02.0001',
           '5.1.01.01.001.00001',
-          152383100
+          152383100,
+          0
         ];
         var contoh2 = [
           'DINAS PERHUBUNGAN',
@@ -2578,12 +2693,13 @@
           '01-Jul-26',
           '2.15.01.2.02.0001',
           '5.1.01.01.002.00001',
-          15518628
+          15518628,
+          0
         ];
         var ws = XLSX.utils.aoa_to_sheet([headers, contoh1, contoh2]);
         var wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Template_Realisasi');
-        XLSX.writeFile(wb, 'Template_Upload_Realisasi_LRA_8Kolom.xlsx');
+        XLSX.writeFile(wb, 'Template_Upload_Realisasi_LRA.xlsx');
       }
 
       /**
@@ -2608,6 +2724,10 @@
           if (hdrIdx === -1) throw new Error('Header APBD (KODE SKPD & KODE AKUN) tidak ditemukan.');
 
           var hdr = matrix[hdrIdx];
+          var iKodeProg = findCol(hdr, ['KODE PROGRAM'], 7);
+          var iNamaProg = findCol(hdr, ['NAMA PROGRAM'], 8);
+          var iKodeKeg = findCol(hdr, ['KODE KEGIATAN'], 9);
+          var iNamaKeg = findCol(hdr, ['NAMA KEGIATAN'], 10);
           var iKodeSub = findCol(hdr, ['KODE SUB KEGIATAN'], 11);
           var iNamaSub = findCol(hdr, ['NAMA SUB KEGIATAN'], 12);
           var iKodeSkpd = findCol(hdr, ['KODE SKPD'], 13);
@@ -2636,6 +2756,10 @@
 
             validRows++;
             var ns = String(row[iNamaSkpd] || '').trim();
+            var kp = String(row[iKodeProg] || '').trim();
+            var np = String(row[iNamaProg] || '').trim();
+            var kk = String(row[iKodeKeg] || '').trim();
+            var nk = String(row[iNamaKeg] || '').trim();
             var nsub = String(row[iNamaSub] || '').trim();
             var na = String(row[iNamaAkun] || '').trim();
             var ku = String(row[iKodeUnit] || ks).trim();
@@ -2651,8 +2775,13 @@
             var key = ks + '|' + ksub + '|' + ka;
             var rec = agg.get(key);
             if (!rec) {
-              rec = { key: key, ks: ks, ns: ns, ksub: ksub, nsub: nsub, ka: ka, na: na, pm: 0, pg: 0, sMap: new Map(), uMap: new Map() };
+              rec = { key: key, ks: ks, ns: ns, kp: kp, np: np, kk: kk, nk: nk, ksub: ksub, nsub: nsub, ka: ka, na: na, pm: 0, pg: 0, sMap: new Map(), uMap: new Map() };
               agg.set(key, rec);
+            } else {
+              if (!rec.kp && kp) rec.kp = kp;
+              if (!rec.np && np) rec.np = np;
+              if (!rec.kk && kk) rec.kk = kk;
+              if (!rec.nk && nk) rec.nk = nk;
             }
             rec.pm += pm;
             rec.pg += pg;
@@ -2681,7 +2810,8 @@
               Math.round(rec.pm * 100) / 100,
               Math.round(rec.pg * 100) / 100,
               JSON.stringify(sArr),
-              JSON.stringify(uArr)
+              JSON.stringify(uArr),
+              rec.kp || '', rec.np || '', rec.kk || '', rec.nk || ''
             ]);
           });
 
@@ -2774,6 +2904,7 @@
           var iKodeSub = findCol(hdr, ['KODE SUB KEGIATAN'], 5);
           var iKodeRek = findCol(hdr, ['KODE REKENING', 'KODE AKUN'], 6);
           var iNilai = findCol(hdr, ['NILAI REALISASI', 'NILAI'], 7);
+          var iSetoran = findCol(hdr, ['NILAI SETORAN', 'SETORAN'], -1);
 
           var rows = [];
           var totalNilai = 0;
@@ -2803,6 +2934,7 @@
               else noSp2d = '';
             }
             var nilai = Math.round(parseNum(row[iNilai]) * 100) / 100;
+            var nilaiSetoran = iSetoran >= 0 ? (Math.round(parseNum(row[iSetoran]) * 100) / 100) : 0;
             totalNilai += nilai;
 
             if (tgl) {
@@ -2810,8 +2942,8 @@
               if (parts.length >= 2) periods.add(parts.slice(1).join(' '));
             }
 
-            // 8 Kolom baku (tanpa Sumber Dana)
-            rows.push([ns, ks, noSp2d, nomor, tgl, ksub, kr, nilai]);
+            // 8 Kolom baku + Nilai Setoran (indeks 8, default 0)
+            rows.push([ns, ks, noSp2d, nomor, tgl, ksub, kr, nilai, nilaiSetoran]);
           }
 
           return {
@@ -2879,8 +3011,9 @@
     (function (w) {
       // Daftarkan seluruh aksi baca ke lapisan Turbo2 (boleh diulang otomatis & digabung batch)
       w.aksiBaca(
-        'app.boot apbd.subKegList apbd.rekList apbd.quickSearch apbd.cekRekening ' +
-        'apbd.lookupKeys lra.checkSp2dExists lra.list lra.multiList lra.findDuplicates lra.tarikSummary rekap.list log.list log.nextId'
+        'app.boot auth.meProfile apbd.subKegList apbd.rekList apbd.quickSearch apbd.cekRekening ' +
+        'apbd.lookupKeys lra.checkSp2dExists lra.list lra.multiList lra.findDuplicates lra.tarikSummary ' +
+        'rekap.list log.list log.nextId laporan.realisasi admin.listUsers'
       );
 
       var BOOT = null;
@@ -3360,16 +3493,21 @@
         { id: 'tarik', label: 'Tarik Data LRA', ico: 'download' },
         { id: 'rekap', label: 'Rekap Sisa Dana', ico: 'rekap' },
         { id: 'apbd', label: 'Data APBD', ico: 'apbd' },
-        { id: 'riwayat', label: 'Riwayat Kontrol', ico: 'log' }
+        { id: 'riwayat', label: 'Riwayat Kontrol', ico: 'log' },
+        { id: 'laporan', label: 'Laporan Realisasi', ico: 'report', adminOnly: true },
+        { id: 'admin', label: 'Pengaturan Admin', ico: 'users', adminOnly: true }
       ];
 
       function gambarSidebar() {
         var nav = document.getElementById('navList');
         var multiN = (BOOT && BOOT.kpi) ? BOOT.kpi.multiAntrean : 0;
         var cur = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('?')[0] || 'dashboard';
-        nav.innerHTML = MENU.map(function (m) {
+        var isAdm = w.API && w.API.isAdmin();
+        var visibleMenu = MENU.filter(function (m) { return !m.adminOnly || isAdm; });
+        nav.innerHTML = visibleMenu.map(function (m) {
           var badge = (m.badgeKey === 'multi' && multiN > 0)
-            ? '<span class="nav-badge">' + fmtNum(multiN) + '</span>' : '';
+            ? '<span class="nav-badge">' + fmtNum(multiN) + '</span>'
+            : (m.adminOnly ? '<span class="nav-badge" style="background:var(--accent-soft);color:var(--c-indigo-text)">Admin</span>' : '');
           return '<a href="#/' + m.id + '" class="nav-item' + (cur === m.id ? ' aktif' : '') + '" data-nav="' + m.id + '">' +
             w.IKON(m.ico, 17) + '<span>' + esc(m.label) + '</span>' + badge + '</a>';
         }).join('');
@@ -3501,6 +3639,7 @@
               '<div style="display:flex;align-items:baseline;gap:12px;margin-top:4px;flex-wrap:wrap">' +
               '<span style="font-size:26px;font-weight:800;color:var(--c-ok-text)">' + fmtRingkas(k.totalRealisasi) + '</span>' +
               '<span class="badge b-ok">' + (k.persenSerapan || 0).toFixed(2).replace('.', ',') + '% Terserap</span>' +
+              ((Number(k.totalSetoran) || 0) > 0 ? ('<span class="badge b-warn">Setoran TU/UP: ' + fmtRingkas(k.totalSetoran) + '</span>') : '') +
               '<span class="muted">Tahapan Aktif: <strong>' + esc(b.tahapAktif ? b.tahapAktif.namaTahap : 'Belum Ada') + '</strong></span>' +
               '</div></div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
@@ -4705,8 +4844,8 @@
 
                     var sdBadgeCls = sd.code === 'COCOK_SP2D_APBD' ? 'ok'
                       : (sd.code === 'AUTO_APBD' ? 'info'
-                      : (sd.code === 'MULTI_APBD' ? 'warn'
-                      : (sd.isWarning ? 'err' : '')));
+                        : (sd.code === 'MULTI_APBD' ? 'warn'
+                          : (sd.isWarning ? 'err' : '')));
 
                     var sdCell = '<div><span class="badge ' + sdBadgeCls + '">' + esc(sd.label) + '</span></div>' +
                       '<div style="font-size:12px;font-weight:600;margin-top:3px">' + esc(sd.sumberTampil) + '</div>' +
@@ -5174,7 +5313,8 @@
                 '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kodeRek) + '</td>' +
                 '<td class="wrap-text">' + badge + '<div style="margin-top:4px;font-size:12px">' + esc(r.sumberDana) + '</div></td>' +
                 '<td class="num" style="font-weight:700">' + fmtRp(r.nilai) + '</td>' +
-                '<td class="num"><button type="button" class="btn btn-outline btn-sm" data-aksi="edit-sumber-lra" data-id="' + esc(r.id) + '" title="Edit Sumber Dana">' + w.IKON('edit', 13) + ' Edit</button></td></tr>';
+                '<td class="num" style="font-weight:700;color:' + (r.nilaiSetoran > 0 ? 'var(--c-warn-text)' : 'var(--text-muted)') + '">' + fmtRp(r.nilaiSetoran) + '</td>' +
+                '<td class="num"><button type="button" class="btn btn-outline btn-sm" data-aksi="edit-sumber-lra" data-id="' + esc(r.id) + '" title="Edit Nilai Realisasi, Nilai Setoran & Sumber Dana">' + w.IKON('edit', 13) + ' Edit</button></td></tr>';
             }).join('');
 
             var filesRows = (b.lraFiles || []).map(function (f) {
@@ -5185,6 +5325,7 @@
                 '<td class="num">' + fmtNum(f.validRows) + '</td>' +
                 '<td class="num">' + fmtNum(f.uniqueKeys) + '</td>' +
                 '<td class="num" style="color:var(--c-info-text);font-weight:700">' + fmtRp(f.totalNilai) + '</td>' +
+                '<td class="num" style="color:' + ((Number(f.totalSetoran) || 0) > 0 ? 'var(--c-warn-text)' : 'var(--text-muted)') + ';font-weight:700">' + fmtRp(Number(f.totalSetoran) || 0) + '</td>' +
                 '<td class="num">' + (f.multiRows > 0 ? '<span class="badge b-warn">' + fmtNum(f.multiRows) + ' Multi</span>' : '<span class="badge b-ok">0</span>') + '</td>' +
                 '<td class="num"><button type="button" class="btn btn-danger btn-sm" data-aksi="hapus-file-lra" data-id="' + esc(f.id) + '" data-nama="' + esc(f.fileName) + '">' + w.IKON('trash', 14) + ' Hapus</button></td></tr>';
             }).join('');
@@ -5220,15 +5361,15 @@
               '<button type="button" class="btn btn-outline btn-sm" id="btnAuditDupLra">' + w.IKON('shield', 14) + ' Audit Data Ganda</button>' +
               '<button type="button" class="btn btn-danger btn-sm" id="btnHapusSemuaLra">' + w.IKON('trash', 14) + ' Hapus Semua LRA</button></div></div>' +
               '<div class="table-wrap"><table><thead><tr>' +
-              '<th>Nama File</th><th>Periode</th><th>Waktu Upload</th><th class="num">Baris</th><th class="num">Rek Unik</th><th class="num">Total Nilai</th><th class="num">Multi Sumber</th><th class="num">Aksi</th>' +
+              '<th>Nama File</th><th>Periode</th><th>Waktu Upload</th><th class="num">Baris</th><th class="num">Rek Unik</th><th class="num">Total Realisasi</th><th class="num">Total Setoran</th><th class="num">Multi Sumber</th><th class="num">Aksi</th>' +
               '</tr></thead><tbody id="tbodyLraFiles">' +
-              (filesRows || '<tr><td colspan="8" class="muted" style="text-align:center;padding:20px">Belum ada file realisasi yang diunggah.</td></tr>') +
+              (filesRows || '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">Belum ada file realisasi yang diunggah.</td></tr>') +
               '</tbody></table></div></div>' +
 
-              // Tabel 9 Kolom Ringkas (Server-Side Filter & Pagination)
+              // Tabel Data Realisasi Ringkas (+ Nilai Setoran)
               '<div class="card"><div class="card-head">' +
-              '<div><h3 class="card-title">Tabel Data Realisasi Ringkas (9 Kolom)</h3>' +
-              '<div class="muted">Total terfilter: <strong>' + fmtNum(data.total) + ' baris</strong> | Jumlah Nilai Halaman: <strong>' + fmtRp(data.sumNilai) + '</strong></div></div>' +
+              '<div><h3 class="card-title">Tabel Data Realisasi Ringkas (LRA)</h3>' +
+              '<div class="muted">Total terfilter: <strong>' + fmtNum(data.total) + ' baris</strong> | Realisasi Hal: <strong>' + fmtRp(data.sumNilai) + '</strong> | Setoran Hal: <strong style="color:var(--c-warn-text)">' + fmtRp(data.sumSetoran || 0) + '</strong></div></div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
               '<a href="#/tarik" class="btn btn-ok btn-sm">' + w.IKON('download', 15) + ' Tarik Data Ber-Sumber Dana</a>' +
               '<button type="button" class="btn btn-outline btn-sm" id="btnExpLra">' + w.IKON('download', 15) + ' Export Halaman</button></div></div>' +
@@ -5245,9 +5386,9 @@
               '</div>' +
 
               '<div class="table-wrap"><table><thead><tr>' +
-              '<th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th><th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th><th>Sumber Dana</th><th class="num">Nilai</th><th class="num">Aksi</th>' +
+              '<th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th><th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th><th>Sumber Dana</th><th class="num">Nilai Realisasi</th><th class="num">Nilai Setoran</th><th class="num">Aksi</th>' +
               '</tr></thead><tbody id="tbodyLraData">' +
-              (rowsHtml || '<tr><td colspan="10" class="muted" style="text-align:center;padding:24px">Belum ada data transaksi realisasi.</td></tr>') +
+              (rowsHtml || '<tr><td colspan="11" class="muted" style="text-align:center;padding:24px">Belum ada data transaksi realisasi.</td></tr>') +
               '</tbody></table></div>' +
 
               '<div class="pager"><span class="muted">Halaman ' + data.page + ' dari ' + data.totalPages + ' (' + fmtNum(data.total) + ' baris)</span>' +
@@ -5556,25 +5697,40 @@
                 var curUser = w.API.getUser();
                 var defPetugas = (curUser && curUser.email) ? curUser.email : 'Perbendaharaan';
 
+                var nilaiAwal = Number(rowObj.nilai) || 0;
+                var setoranAwal = Number(rowObj.nilaiSetoran) || 0;
+                var totalAwal = Math.round((nilaiAwal + setoranAwal) * 100) / 100;
+
                 var htmlMdl =
                   '<div style="padding:10px 12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border);margin-bottom:12px;font-size:12px">' +
                   '<div><strong>' + esc(rowObj.namaSkpd) + '</strong></div>' +
                   '<div class="mono muted">' + esc(rowObj.nomorSp2d) + ' (' + esc(rowObj.tanggalSp2d) + ')</div>' +
                   '<div>Sub: <span class="mono">' + esc(rowObj.kodeSubKeg) + '</span> | Rek: <span class="mono" style="color:var(--c-info-text)">' + esc(rowObj.kodeRek) + '</span></div>' +
-                  '<div>Nilai: <strong style="color:var(--c-ok-text)">' + fmtRp(rowObj.nilai) + '</strong></div>' +
-                  '<div style="margin-top:4px">Saat ini: <strong>' + esc(rowObj.sumberDana) + '</strong></div>' +
+                  '<div style="margin-top:4px">Sumber Dana saat ini: <strong>' + esc(rowObj.sumberDana) + '</strong></div>' +
                   '</div>' +
 
-                  '<div class="field" style="margin-bottom:10px"><label>Pilih Sumber Dana Baru</label><div id="editSdCombo"></div></div>' +
+                  '<div class="grid-2" style="margin-bottom:8px">' +
+                  '<div class="field"><label for="inpEditNilai">Nilai Realisasi (Rp)</label>' +
+                  '<input id="inpEditNilai" class="input mono" type="number" step="0.01" value="' + nilaiAwal + '" /></div>' +
+                  '<div class="field"><label for="inpEditSetoran">Nilai Setoran TU/UP (Rp)</label>' +
+                  '<input id="inpEditSetoran" class="input mono" type="number" step="0.01" min="0" value="' + setoranAwal + '" /></div>' +
+                  '</div>' +
+
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--bg-elevated);border:1px solid var(--border);margin-bottom:12px;font-size:12px">' +
+                  '<span id="editTotalHint">Total (Realisasi + Setoran): <strong>' + fmtRp(totalAwal) + '</strong></span>' +
+                  '<button type="button" class="btn btn-outline btn-sm" id="btnAutoHitungTu" title="Isi otomatis Nilai Realisasi = Total Awal − Nilai Setoran">Hitung Realisasi = Awal − Setoran</button>' +
+                  '</div>' +
+
+                  '<div class="field" style="margin-bottom:10px"><label>Sumber Dana (Opsional jika hanya ubah nominal)</label><div id="editSdCombo"></div></div>' +
 
                   '<label style="display:inline-flex;align-items:center;gap:8px;margin-bottom:12px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">' +
                   '<input type="checkbox" id="chkEditAllSd"' + (noKand ? ' checked' : '') + ' /> ' +
                   '<span>Tampilkan semua ' + fmtNum(allSd.length) + ' Sumber Dana APBD (koreksi di luar kandidat rekening)</span></label>' +
 
-                  '<div class="field" style="margin-bottom:10px"><label for="selEditScope">Lingkup Perubahan</label>' +
+                  '<div class="field" style="margin-bottom:10px"><label for="selEditScope">Lingkup Perubahan Sumber Dana</label>' +
                   '<select id="selEditScope" class="input">' +
                   '<option value="ROW">Hanya baris transaksi ini (dan rincian identik)</option>' +
-                  '<option value="SP2D">Seluruh rincian pada Nomor SP2D yang sama</option>' +
+                  '<option value="SP2D">Seluruh rincian pada Nomor SP2D yang sama (nominal hanya baris ini)</option>' +
                   '</select></div>' +
 
                   '<label style="display:inline-flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">' +
@@ -5586,30 +5742,66 @@
 
                 var cbEdit = null;
                 openModal({
-                  title: 'Edit Sumber Dana Realisasi (LRA)',
+                  title: 'Edit Data Realisasi (LRA)',
                   html: htmlMdl,
                   okText: 'Simpan Perubahan',
                   onConfirm: function (close) {
+                    var rawNilai = document.getElementById('inpEditNilai').value;
+                    var rawSetoran = document.getElementById('inpEditSetoran').value;
+                    var newNilai = Number(rawNilai);
+                    var newSetoran = Number(rawSetoran === '' ? 0 : rawSetoran);
+                    if (isNaN(newNilai)) { showToast('Nilai Realisasi tidak valid.', 'err'); return Promise.reject(new Error('Nilai Realisasi tidak valid.')); }
+                    if (isNaN(newSetoran) || newSetoran < 0) { showToast('Nilai Setoran tidak boleh negatif.', 'err'); return Promise.reject(new Error('Nilai Setoran tidak valid.')); }
+
                     var chosen = cbEdit ? cbEdit.getValue() : '';
-                    if (!chosen) { showToast('Pilih Sumber Dana baru terlebih dahulu.', 'err'); return Promise.reject(new Error('Sumber Dana belum dipilih.')); }
+                    var nominalBerubah = (Math.abs(newNilai - nilaiAwal) > 0.001) || (Math.abs(newSetoran - setoranAwal) > 0.001);
+                    if (!chosen && !nominalBerubah) {
+                      showToast('Ubah Nilai Realisasi, Nilai Setoran, atau pilih Sumber Dana baru terlebih dahulu.', 'err');
+                      return Promise.reject(new Error('Tidak ada perubahan.'));
+                    }
                     var allowAny = !!document.getElementById('chkEditAllSd').checked;
                     var scope = document.getElementById('selEditScope').value || 'ROW';
                     var saveDef = !!document.getElementById('chkEditDefault').checked;
                     var petugas = (document.getElementById('inpEditPetugas').value || '').trim() || defPetugas;
-                    return w.T('lra.editSumber', {
+                    return w.T('lra.editRow', {
                       rowId: rowObj.id,
-                      sumberTerpilih: chosen,
+                      nilai: newNilai,
+                      nilaiSetoran: newSetoran,
+                      sumberTerpilih: chosen || null,
                       scope: scope,
                       saveDefault: saveDef,
                       allowAny: allowAny,
                       petugas: petugas
                     }).then(function (res) {
                       close();
-                      showToast(fmtNum(res.updatedRows) + ' baris berhasil diubah menjadi "' + res.sumberTerpilih + '".', 'ok');
+                      showToast('Berhasil disimpan: Realisasi ' + fmtRp(res.nilai) + ', Setoran ' + fmtRp(res.nilaiSetoran) + ' (' + esc(res.sumberTerpilih) + ').', 'ok');
                       w.Router.muatUlang();
                     });
                   }
                 });
+
+                function updateEditHint() {
+                  var nVal = Number(document.getElementById('inpEditNilai').value) || 0;
+                  var sVal = Number(document.getElementById('inpEditSetoran').value) || 0;
+                  var gabung = Math.round((nVal + sVal) * 100) / 100;
+                  var selisih = Math.round((gabung - totalAwal) * 100) / 100;
+                  var hintEl = document.getElementById('editTotalHint');
+                  if (!hintEl) return;
+                  var infoSel = Math.abs(selisih) < 0.01
+                    ? '<span style="color:var(--c-ok-text)">(seimbang dg nilai awal)</span>'
+                    : '<span style="color:var(--c-warn-text)">(selisih ' + (selisih > 0 ? '+' : '') + fmtRp(selisih) + ' dr awal)</span>';
+                  hintEl.innerHTML = 'Realisasi + Setoran: <strong>' + fmtRp(gabung) + '</strong> ' + infoSel;
+                }
+
+                document.getElementById('inpEditNilai').oninput = updateEditHint;
+                document.getElementById('inpEditSetoran').oninput = updateEditHint;
+                document.getElementById('btnAutoHitungTu').onclick = function () {
+                  var sVal = Number(document.getElementById('inpEditSetoran').value) || 0;
+                  var sisaReal = Math.max(0, Math.round((totalAwal - sVal) * 100) / 100);
+                  document.getElementById('inpEditNilai').value = sisaReal;
+                  updateEditHint();
+                };
+                updateEditHint();
 
                 function buildEditItems(useAll) {
                   var list = useAll ? allSd : kand;
@@ -5664,10 +5856,12 @@
                       'Nama SKPD': r.namaSkpd, 'Kode SKPD': r.kodeSkpd, 'No. SP2D': r.noSp2d,
                       'Nomor SP2D': r.nomorSp2d, 'Tanggal SP2D': r.tanggalSp2d,
                       'Kode Sub Kegiatan': r.kodeSubKeg, 'Kode Rekening': r.kodeRek,
-                      'Sumber Dana': r.sumberDana, 'Nilai': r.nilai
+                      'Sumber Dana': r.sumberDana,
+                      'Nilai Realisasi': r.nilai,
+                      'Nilai Setoran': r.nilaiSetoran || 0
                     };
                   });
-                  w.ExcelTool.exportJsonToXlsx(out, 'Data_LRA_9Kolom', 'Data_Realisasi_LRA_9Kolom.xlsx');
+                  w.ExcelTool.exportJsonToXlsx(out, 'Data_LRA', 'Data_Realisasi_LRA.xlsx');
                 } catch (e) { showToast(e.message, 'err'); }
               };
             });
@@ -5833,17 +6027,20 @@
                 '<td class="mono">' + esc(r.kodeSubKeg) + '</td>' +
                 '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kodeRek) + '</td>' +
                 '<td class="wrap-text">' + badge + '<div style="margin-top:4px;font-size:12px">' + esc(r.sumberDana) + '</div></td>' +
-                '<td class="num" style="font-weight:700">' + fmtRp(r.nilai) + '</td></tr>';
+                '<td class="num" style="font-weight:700">' + fmtRp(r.nilai) + '</td>' +
+                '<td class="num" style="font-weight:700;color:' + ((Number(r.nilaiSetoran) || 0) > 0 ? 'var(--c-warn-text)' : 'var(--text-muted)') + '">' + fmtRp(Number(r.nilaiSetoran) || 0) + '</td></tr>';
             }).join('');
 
             ctx.el.innerHTML =
-              '<div class="grid-3" style="margin-bottom:16px">' +
+              '<div class="grid-4" style="margin-bottom:16px">' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Baris Siap Ditarik</span><span class="kpi-icon indigo">' + w.IKON('lra', 16) + '</span></div>' +
               '<div class="kpi-val">' + fmtNum(sum.total) + ' Baris</div><div class="kpi-foot"><span>Status: ' + esc(st.status === 'FINAL' ? 'Sudah 1 Sumber Dana' : st.status) + '</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Nilai Realisasi</span><span class="kpi-icon emerald">' + w.IKON('wallet', 16) + '</span></div>' +
-              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(sum.sumNilai) + '</div><div class="kpi-foot"><span>100% seluruh baris hasil filter</span></div></div>' +
+              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(sum.sumNilai) + '</div><div class="kpi-foot"><span>Memotong Pagu APBD (Cara B)</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Nilai Setoran</span><span class="kpi-icon amber">' + w.IKON('refresh', 16) + '</span></div>' +
+              '<div class="kpi-val" style="color:var(--c-warn-text)">' + fmtRp(sum.sumSetoran || 0) + '</div><div class="kpi-foot"><span>Pengembalian STS (TU / UP)</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Jumlah SP2D Unik</span><span class="kpi-icon sky">' + w.IKON('check', 16) + '</span></div>' +
-              '<div class="kpi-val">' + fmtNum(sum.uniqueSp2d) + ' SP2D</div><div class="kpi-foot"><span>9 kolom ringkas siap olah</span></div></div>' +
+              '<div class="kpi-val">' + fmtNum(sum.uniqueSp2d) + ' SP2D</div><div class="kpi-foot"><span>10 kolom lengkap siap olah</span></div></div>' +
               '</div>' +
 
               '<div class="card">' +
@@ -5872,9 +6069,9 @@
 
               '<div class="muted" style="margin-bottom:8px;font-weight:700;text-transform:uppercase">Pratinjau 20 Baris Pertama dari ' + fmtNum(sum.total) + ' Baris:</div>' +
               '<div class="table-wrap"><table><thead><tr>' +
-              '<th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th><th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th><th>Sumber Dana</th><th class="num">Nilai</th>' +
+              '<th>Nama SKPD</th><th>Kode SKPD</th><th>No. SP2D</th><th>Nomor SP2D</th><th>Tanggal SP2D</th><th>Kode Sub Kegiatan</th><th>Kode Rekening</th><th>Sumber Dana</th><th class="num">Nilai Realisasi</th><th class="num">Nilai Setoran</th>' +
               '</tr></thead><tbody>' +
-              (prevRows || '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Tidak ada data LRA yang cocok dengan filter ini.</td></tr>') +
+              (prevRows || '<tr><td colspan="10" class="muted" style="text-align:center;padding:24px">Tidak ada data LRA yang cocok dengan filter ini.</td></tr>') +
               '</tbody></table></div></div>';
 
             ctx.nanti(function () {
@@ -5923,7 +6120,8 @@
                       'Kode Sub Kegiatan': r.kode_sub_keg,
                       'Kode Rekening': r.kode_rek,
                       'Sumber Dana': r.sumber_dana,
-                      'Nilai': Number(r.nilai) || 0
+                      'Nilai Realisasi': Number(r.nilai) || 0,
+                      'Nilai Setoran': Number(r.nilai_setoran) || 0
                     };
                   });
                   var tgl = new Date().toISOString().slice(0, 10);
@@ -6380,6 +6578,456 @@
         }
       });
 
+      // ===========================================================================
+      // HALAMAN 8: LAPORAN REALISASI 10 KOLOM (APBD + LRA) — KHUSUS ADMIN
+      // ===========================================================================
+      function renderAksesDitolakAdmin(ctx, namaMenu) {
+        ctx.el.innerHTML =
+          '<div class="card" style="max-width:560px;margin:24px auto;text-align:center;padding:32px 24px">' +
+          '<div style="display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:16px;background:var(--danger-soft);color:var(--c-danger-text);margin-bottom:14px">' + w.IKON('lock', 24) + '</div>' +
+          '<h3 style="margin:0 0 8px">Akses Ditolak (Khusus Admin)</h3>' +
+          '<p class="muted" style="font-size:13.5px;margin:0 0 18px">Menu <strong>' + esc(namaMenu) + '</strong> hanya dapat diakses oleh akun dengan role <strong>ADMIN</strong> (<code>hisyamrifai75@gmail.com</code> atau Admin yang ditunjuk).</p>' +
+          '<a href="#/dashboard" class="btn btn-primary">Kembali ke Dashboard</a>' +
+          '</div>';
+        return Promise.resolve();
+      }
+
+      w.Router.daftar('laporan', {
+        judul: 'Laporan Realisasi (APBD + LRA)',
+        sub: 'Laporan Realisasi 10 kolom resmi (Program, Kegiatan, Sub Kegiatan & Rekening dari APBD; Realisasi dari LRA) — Khusus Admin',
+        kerangka: 'tabel',
+        muat: function () { return [['app.boot', {}]]; },
+        render: function (ctx) {
+          if (!w.API.isAdmin()) return renderAksesDitolakAdmin(ctx, 'Laporan Realisasi');
+          var st = w.Router.state('laporan', { skpd: '', onlyRealized: true, q: '', page: 1 });
+          return Promise.all([
+            pastikanBoot(),
+            w.Q('laporan.realisasi', { skpd: st.skpd, onlyRealized: st.onlyRealized, q: st.q })
+          ]).then(function (arr) {
+            if (ctx.basi()) return;
+            var b = arr[0] || {};
+            var lap = arr[1] || { totalRows: 0, totalRealisasi: 0, missingProgKegCount: 0, items: [] };
+            var items = lap.items || [];
+            var skpdLabel = 'Semua SKPD';
+            if (st.skpd && b.skpdList) {
+              var foundSkpd = b.skpdList.find(function (s) { return s.kode === st.skpd; });
+              if (foundSkpd) skpdLabel = foundSkpd.nama;
+            }
+            var tahapAktif = b.tahapAktif ? b.tahapAktif.namaTahap : 'Belum ada APBD';
+            var tahapId = b.tahapAktif ? b.tahapAktif.id : '';
+
+            var PER_PAGE = 100;
+            var totalPages = Math.max(1, Math.ceil(items.length / PER_PAGE));
+            if (st.page > totalPages) st.page = totalPages;
+            var startIdx = (st.page - 1) * PER_PAGE;
+            var pageItems = items.slice(startIdx, startIdx + PER_PAGE);
+
+            var rowsHtml = pageItems.map(function (r) {
+              return '<tr>' +
+                '<td class="mono" style="text-align:center">' + fmtNum(r.no) + '</td>' +
+                '<td class="mono">' + esc(r.kodeProgram || '-') + '</td>' +
+                '<td class="wrap-text">' + esc(r.namaProgram || '-') + '</td>' +
+                '<td class="mono">' + esc(r.kodeKegiatan || '-') + '</td>' +
+                '<td class="wrap-text">' + esc(r.namaKegiatan || '-') + '</td>' +
+                '<td class="mono">' + esc(r.kodeSubKeg || '-') + '</td>' +
+                '<td class="wrap-text">' + esc(r.namaSubKeg || '-') + '</td>' +
+                '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kodeRek || '-') + '</td>' +
+                '<td class="wrap-text">' + esc(r.namaRek || '-') + '</td>' +
+                '<td class="num" style="font-weight:700;color:' + (Number(r.realisasi) > 0 ? 'var(--c-ok-text)' : 'var(--text-muted)') + '">' + fmtRp(r.realisasi) + '</td>' +
+                '</tr>';
+            }).join('');
+
+            var missingBanner = (lap.missingProgKegCount > 0 && tahapId)
+              ? ('<div class="alert-box warn" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
+                '<div><strong>Nama Program &amp; Nama Kegiatan belum terisi pada ' + fmtNum(lap.missingProgKegCount) + ' baris</strong> (karena APBD diunggah sebelum versi <code>v3.6.0</code>). Klik tombol di samping untuk melengkapinya langsung dari file Excel APBD <strong>tanpa menghapus data LRA</strong>.</div>' +
+                '<label class="btn btn-primary btn-sm" style="cursor:pointer;white-space:nowrap">' + w.IKON('upload', 14) + ' Lengkapi dari Excel APBD' +
+                '<input id="inpPatchProgKeg" type="file" accept=".xlsx,.xls" style="display:none" /></label>' +
+                '</div>')
+              : '';
+
+            ctx.el.innerHTML =
+              '<div class="grid-3" style="margin-bottom:16px">' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Baris Laporan Realisasi</span><span class="kpi-icon indigo">' + w.IKON('report', 16) + '</span></div>' +
+              '<div class="kpi-val">' + fmtNum(lap.totalRows) + ' Rekening</div><div class="kpi-foot"><span>' + (st.onlyRealized ? 'Hanya yang sudah terealisasi' : 'Seluruh rekening APBD Aktif') + '</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Realisasi Terfilter</span><span class="kpi-icon emerald">' + w.IKON('wallet', 16) + '</span></div>' +
+              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(lap.totalRealisasi) + '</div><div class="kpi-foot"><span>Sumber LRA • Tahap: ' + esc(tahapAktif) + '</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">SKPD Terpilih</span><span class="kpi-icon sky">' + w.IKON('apbd', 16) + '</span></div>' +
+              '<div class="kpi-val" style="font-size:15px;line-height:1.35">' + esc(skpdLabel) + '</div><div class="kpi-foot"><span>10 Kolom Baku Siap Download Excel</span></div></div>' +
+              '</div>' +
+
+              missingBanner +
+
+              '<div class="card">' +
+              '<div class="card-head">' +
+              '<div><h3 class="card-title">' + w.IKON('report', 17) + ' Laporan Realisasi (APBD + LRA)</h3>' +
+              '<div class="muted">Kolom Program, Kegiatan, Sub Kegiatan &amp; Rekening diambil dari APBD Aktif; Realisasi dari LRA.</div></div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-ok" id="btnExpLapXlsx"' + (items.length === 0 ? ' disabled' : '') + '>' + w.IKON('download', 15) + ' Download Excel (.xlsx)</button>' +
+              '</div></div>' +
+
+              '<div class="grid-2" style="margin-bottom:10px">' +
+              '<div class="field"><label>Filter SKPD (Download Per SKPD / Semua SKPD)</label><div id="lapSkpdCombo"></div></div>' +
+              '<div class="field"><label for="lapQ">Cari Program / Kegiatan / Sub Kegiatan / Rekening</label>' +
+              '<input id="lapQ" class="input" type="search" value="' + esc(st.q) + '" placeholder="Ketik kode atau nama program/kegiatan/rekening..." /></div>' +
+              '</div>' +
+
+              '<label style="display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;font-size:12.5px;color:var(--text-secondary);cursor:pointer">' +
+              '<input type="checkbox" id="chkLapAllApbd"' + (!st.onlyRealized ? ' checked' : '') + ' /> ' +
+              '<span>Tampilkan juga rekening APBD yang belum terealisasi (Realisasi Rp 0)</span></label>' +
+
+              '<div class="table-wrap"><table><thead><tr>' +
+              '<th style="text-align:center">No</th><th>Kode Program</th><th>Nama Program</th><th>Kode Kegiatan</th><th>Nama Kegiatan</th>' +
+              '<th>Kode Sub Kegiatan</th><th>Nama Sub Kegiatan</th><th>Kode Rekening</th><th>Nama Rekening</th><th class="num">Realisasi</th>' +
+              '</tr></thead><tbody>' +
+              (rowsHtml || '<tr><td colspan="10" class="muted" style="text-align:center;padding:24px">Belum ada data laporan realisasi untuk filter ini.</td></tr>') +
+              '</tbody></table></div>' +
+
+              '<div class="pager"><span class="muted">Menampilkan ' + fmtNum(items.length ? startIdx + 1 : 0) + '–' + fmtNum(Math.min(startIdx + PER_PAGE, items.length)) + ' dari ' + fmtNum(items.length) + ' baris</span>' +
+              '<div style="display:flex;gap:8px">' +
+              '<button type="button" class="btn btn-outline btn-sm" id="lapPrev"' + (st.page <= 1 ? ' disabled' : '') + '>Sebelumnya</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" id="lapNext"' + (st.page >= totalPages ? ' disabled' : '') + '>Berikutnya</button>' +
+              '</div></div></div>';
+
+            ctx.nanti(function () {
+              buatCombobox(document.getElementById('lapSkpdCombo'), {
+                items: (b.skpdList || []).map(function (s) { return { value: s.kode, label: s.nama, sub: s.kode }; }),
+                value: st.skpd,
+                allowEmpty: true,
+                emptyLabel: 'Semua SKPD (' + (b.skpdList ? b.skpdList.length : 0) + ')',
+                placeholder: 'Ketik / pilih SKPD...',
+                onChange: function (val) { st.skpd = val; st.page = 1; w.Router.muatUlang(); }
+              });
+
+              document.getElementById('lapQ').oninput = w.debounce(function () {
+                st.q = document.getElementById('lapQ').value;
+                st.page = 1;
+                w.Router.muatUlang();
+              }, 320);
+
+              document.getElementById('chkLapAllApbd').onchange = function () {
+                st.onlyRealized = !this.checked;
+                st.page = 1;
+                w.Router.muatUlang();
+              };
+
+              document.getElementById('lapPrev').onclick = function () { if (st.page > 1) { st.page--; w.Router.muatUlang(); } };
+              document.getElementById('lapNext').onclick = function () { if (st.page < totalPages) { st.page++; w.Router.muatUlang(); } };
+
+              var inpPatch = document.getElementById('inpPatchProgKeg');
+              if (inpPatch) {
+                inpPatch.onchange = function () {
+                  var f = inpPatch.files && inpPatch.files[0];
+                  if (!f) return;
+                  showToast('Membaca Nama Program & Kegiatan dari Excel APBD...', '');
+                  w.ExcelTool.parseApbdFile(f).then(function (parsed) {
+                    var patchItems = (parsed.rows || []).map(function (r) {
+                      return {
+                        key_rek: r[0],
+                        kode_program: r[13] || '',
+                        nama_program: r[14] || '',
+                        kode_kegiatan: r[15] || '',
+                        nama_kegiatan: r[16] || ''
+                      };
+                    });
+                    return w.T('apbd.patchProgKeg', { tahapId: tahapId, items: patchItems });
+                  }).then(function (res) {
+                    showToast('Berhasil melengkapi Nama Program & Kegiatan pada ' + fmtNum(res.updated || 0) + ' rekening APBD!', 'ok');
+                    w.Router.muatUlang();
+                  }, function (err) {
+                    showToast('Gagal melengkapi data: ' + err.message, 'err');
+                  });
+                };
+              }
+
+              document.getElementById('btnExpLapXlsx').onclick = function () {
+                if (!items.length) { showToast('Tidak ada data untuk diunduh.', 'err'); return; }
+                try {
+                  var out = items.map(function (r, idx) {
+                    return {
+                      'No': idx + 1,
+                      'Kode Program': r.kodeProgram || '',
+                      'Nama Program': r.namaProgram || '',
+                      'Kode Kegiatan': r.kodeKegiatan || '',
+                      'Nama Kegiatan': r.namaKegiatan || '',
+                      'Kode Sub Kegiatan': r.kodeSubKeg || '',
+                      'Nama Sub Kegiatan': r.namaSubKeg || '',
+                      'Kode Rekening': r.kodeRek || '',
+                      'Nama Rekening': r.namaRek || '',
+                      'Realisasi': Number(r.realisasi) || 0
+                    };
+                  });
+                  var slugSkpd = skpdLabel.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'SEMUA_SKPD';
+                  var tgl = new Date().toISOString().slice(0, 10);
+                  w.ExcelTool.exportJsonToXlsx(out, 'Laporan_Realisasi', 'Laporan_Realisasi_' + slugSkpd + '_' + tgl + '.xlsx');
+                  showToast('Laporan Realisasi (' + fmtNum(out.length) + ' baris) berhasil diunduh!', 'ok');
+                } catch (e) { showToast('Gagal unduh Excel: ' + e.message, 'err'); }
+              };
+            });
+          });
+        }
+      });
+
+      // ===========================================================================
+      // HALAMAN 9: PENGATURAN ADMIN (KELOLA USER, ROLE & PASSWORD) — KHUSUS ADMIN
+      // ===========================================================================
+      w.Router.daftar('admin', {
+        judul: 'Pengaturan Admin & Manajemen User',
+        sub: 'Tambah akun pengguna, atur role Admin/Pengguna, lihat/reset password & kontrol status aktif akun',
+        kerangka: 'tabel',
+        muat: function () { return [['app.boot', {}]]; },
+        render: function (ctx) {
+          if (!w.API.isAdmin()) return renderAksesDitolakAdmin(ctx, 'Pengaturan Admin');
+          var st = w.Router.state('admin', { q: '' });
+          return Promise.all([
+            pastikanBoot(),
+            w.Q('admin.listUsers', {})
+          ]).then(function (arr) {
+            if (ctx.basi()) return;
+            var users = Array.isArray(arr[1]) ? arr[1] : [];
+            var totAll = users.length;
+            var totAdmin = users.filter(function (u) { return u.role === 'ADMIN'; }).length;
+            var totUser = users.filter(function (u) { return u.role !== 'ADMIN'; }).length;
+            var totAktif = users.filter(function (u) { return u.isAktif !== false; }).length;
+
+            var q = String(st.q || '').trim().toLowerCase();
+            var filtered = users.filter(function (u) {
+              if (!q) return true;
+              return (String(u.nama || '') + ' ' + String(u.email || '') + ' ' + String(u.role || '')).toLowerCase().indexOf(q) !== -1;
+            });
+
+            var userMap = {};
+            users.forEach(function (u) { userMap[u.id] = u; });
+
+            var rowsHtml = filtered.map(function (u) {
+              var roleBadge = u.isSuperAdmin
+                ? '<span class="badge b-ok">ADMIN UTAMA</span>'
+                : (u.role === 'ADMIN' ? '<span class="badge b-info">ADMIN</span>' : '<span class="badge">PENGGUNA</span>');
+              var stBadge = u.isAktif !== false
+                ? '<span class="badge b-ok">Aktif</span>'
+                : '<span class="badge b-danger">Nonaktif</span>';
+              var hasPass = !!(u.catatanPassword && String(u.catatanPassword).trim());
+              var passCell = hasPass
+                ? ('<div style="display:inline-flex;align-items:center;gap:6px">' +
+                  '<code class="mono" data-pass-view="' + esc(u.id) + '" data-shown="0" style="font-size:12px">••••••••</code>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-aksi="toggle-pass" data-id="' + esc(u.id) + '" title="Lihat / Sembunyikan Password" style="padding:3px 6px">' + w.IKON('eye', 13) + '</button>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-aksi="copy-pass" data-id="' + esc(u.id) + '" title="Salin Password" style="padding:3px 6px">' + w.IKON('copy', 13) + '</button>' +
+                  '</div>')
+                : '<span class="muted" style="font-size:11.5px">Belum dicatat (klik Edit untuk set/reset)</span>';
+
+              var aksiHtml = '<div style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+                '<button type="button" class="btn btn-outline btn-sm" data-aksi="edit-user" data-id="' + esc(u.id) + '">' + w.IKON('edit', 13) + ' Edit / Reset</button>' +
+                (u.isSuperAdmin
+                  ? '<span class="muted" style="font-size:11.5px;align-self:center;padding:0 4px">Terkunci</span>'
+                  : ('<button type="button" class="btn btn-outline btn-sm" data-aksi="toggle-aktif" data-id="' + esc(u.id) + '">' + (u.isAktif !== false ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
+                    '<button type="button" class="btn btn-danger btn-sm" data-aksi="hapus-user" data-id="' + esc(u.id) + '">' + w.IKON('trash', 13) + '</button>')) +
+                '</div>';
+
+              return '<tr>' +
+                '<td><strong>' + esc(u.nama || '-') + '</strong><div class="mono muted" style="font-size:12px">' + esc(u.email) + '</div></td>' +
+                '<td>' + roleBadge + '</td>' +
+                '<td>' + stBadge + '</td>' +
+                '<td>' + passCell + '</td>' +
+                '<td class="muted" style="font-size:12px;white-space:nowrap">' + esc(u.lastSignIn || '-') + '</td>' +
+                '<td class="num">' + aksiHtml + '</td>' +
+                '</tr>';
+            }).join('');
+
+            ctx.el.innerHTML =
+              '<div class="grid-4" style="margin-bottom:16px">' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Akun</span><span class="kpi-icon indigo">' + w.IKON('users', 16) + '</span></div>' +
+              '<div class="kpi-val">' + fmtNum(totAll) + ' User</div><div class="kpi-foot"><span>Tersinkron dengan Supabase Auth</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role Admin</span><span class="kpi-icon emerald">' + w.IKON('shield', 16) + '</span></div>' +
+              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtNum(totAdmin) + ' Admin</div><div class="kpi-foot"><span>Akses penuh seluruh 11 menu</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role Pengguna</span><span class="kpi-icon sky">' + w.IKON('users', 16) + '</span></div>' +
+              '<div class="kpi-val">' + fmtNum(totUser) + ' Pengguna</div><div class="kpi-foot"><span>Akses 9 menu operasional</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Akun Aktif</span><span class="kpi-icon amber">' + w.IKON('check', 16) + '</span></div>' +
+              '<div class="kpi-val">' + fmtNum(totAktif) + ' / ' + fmtNum(totAll) + '</div><div class="kpi-foot"><span>Akun nonaktif otomatis ditolak</span></div></div>' +
+              '</div>' +
+
+              '<div class="card" style="margin-bottom:16px">' +
+              '<div class="card-head"><div><h3 class="card-title">' + w.IKON('userPlus', 17) + ' Tambah User Baru</h3>' +
+              '<div class="muted">Akun baru langsung aktif &amp; dapat langsung digunakan login tanpa perlu verifikasi email. Sesi Admin tidak terganggu.</div></div></div>' +
+              '<form id="formAddUser">' +
+              '<div class="grid-4" style="margin-bottom:12px">' +
+              '<div class="field"><label for="inpNewNama">Nama Lengkap</label><input id="inpNewNama" class="input" type="text" required placeholder="Misal: Staf Perbendaharaan 1" /></div>' +
+              '<div class="field"><label for="inpNewEmail">Email Login</label><input id="inpNewEmail" class="input" type="email" required placeholder="staf@mappi.go.id" /></div>' +
+              '<div class="field"><label for="inpNewPass">Password (min. 6 karakter)</label>' +
+              '<div style="display:flex;gap:6px"><input id="inpNewPass" class="input mono" type="text" required minlength="6" placeholder="Ketik / klik Acak..." />' +
+              '<button type="button" class="btn btn-outline btn-sm" id="btnGenPass" title="Buat Password Acak">Acak</button></div></div>' +
+              '<div class="field"><label for="selNewRole">Role Akses</label><select id="selNewRole" class="input">' +
+              '<option value="PENGGUNA">PENGGUNA (9 Menu Operasional)</option>' +
+              '<option value="ADMIN">ADMIN (Akses Penuh 11 Menu)</option>' +
+              '</select></div>' +
+              '</div>' +
+              '<button type="submit" class="btn btn-primary" id="btnSubmitAddUser">' + w.IKON('userPlus', 15) + ' Buat &amp; Aktifkan User</button>' +
+              '</form></div>' +
+
+              '<div class="card">' +
+              '<div class="card-head"><div><h3 class="card-title">' + w.IKON('users', 17) + ' Daftar User &amp; Kontrol Akses (' + fmtNum(filtered.length) + ')</h3>' +
+              '<div class="muted">Kolom password dilindungi Row Level Security (RLS) khusus Admin. Klik ikon mata untuk melihat password.</div></div>' +
+              '<input id="inpCariUser" class="input" type="search" value="' + esc(st.q) + '" placeholder="Cari nama / email / role..." style="width:240px" /></div>' +
+              '<div class="table-wrap"><table><thead><tr>' +
+              '<th>Nama &amp; Email</th><th>Role</th><th>Status</th><th>Password (Khusus Admin)</th><th>Login Terakhir</th><th class="num">Aksi</th>' +
+              '</tr></thead><tbody id="tbodyAdminUsers">' +
+              (rowsHtml || '<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">Belum ada user terdaftar.</td></tr>') +
+              '</tbody></table></div></div>';
+
+            ctx.nanti(function () {
+              document.getElementById('btnGenPass').onclick = function () {
+                var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+                var out = 'Pbn';
+                for (var i = 0; i < 6; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+                document.getElementById('inpNewPass').value = out;
+              };
+
+              document.getElementById('formAddUser').onsubmit = function (ev) {
+                ev.preventDefault();
+                var nama = (document.getElementById('inpNewNama').value || '').trim();
+                var email = (document.getElementById('inpNewEmail').value || '').trim().toLowerCase();
+                var pass = document.getElementById('inpNewPass').value || '';
+                var role = document.getElementById('selNewRole').value || 'PENGGUNA';
+                var btn = document.getElementById('btnSubmitAddUser');
+                btn.disabled = true;
+                btn.textContent = 'Mendaftarkan user...';
+
+                w.T('admin.createUser', { nama: nama, email: email, password: pass, role: role }).then(function () {
+                  btn.disabled = false;
+                  showToast('User "' + email + '" berhasil dibuat & langsung aktif!', 'ok');
+                  w.Router.muatUlang();
+                }, function (err) {
+                  btn.disabled = false;
+                  btn.innerHTML = w.IKON('userPlus', 15) + ' Buat &amp; Aktifkan User';
+                  showToast('Gagal menambah user: ' + err.message, 'err');
+                });
+              };
+
+              document.getElementById('inpCariUser').oninput = w.debounce(function () {
+                st.q = document.getElementById('inpCariUser').value;
+                w.Router.muatUlang();
+              }, 260);
+
+              document.getElementById('tbodyAdminUsers').onclick = function (ev) {
+                var btn = ev.target.closest && ev.target.closest('[data-aksi]');
+                if (!btn) return;
+                var aksi = btn.getAttribute('data-aksi');
+                var uid = btn.getAttribute('data-id');
+                var uObj = userMap[uid];
+                if (!uObj) return;
+
+                if (aksi === 'toggle-pass') {
+                  var codeEl = document.querySelector('[data-pass-view="' + uid + '"]');
+                  if (!codeEl) return;
+                  var shown = codeEl.getAttribute('data-shown') === '1';
+                  if (shown) {
+                    codeEl.textContent = '••••••••';
+                    codeEl.setAttribute('data-shown', '0');
+                    btn.innerHTML = w.IKON('eye', 13);
+                  } else {
+                    codeEl.textContent = uObj.catatanPassword || '-';
+                    codeEl.setAttribute('data-shown', '1');
+                    btn.innerHTML = w.IKON('eyeOff', 13);
+                  }
+                  return;
+                }
+
+                if (aksi === 'copy-pass') {
+                  var txt = uObj.catatanPassword || '';
+                  if (!txt) return;
+                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(txt).then(function () {
+                      showToast('Password ' + uObj.email + ' disalin ke clipboard.', 'ok');
+                    });
+                  } else {
+                    showToast('Password: ' + txt, 'ok');
+                  }
+                  return;
+                }
+
+                if (aksi === 'toggle-aktif') {
+                  var nextAktif = uObj.isAktif === false;
+                  w.T('admin.saveUser', {
+                    userId: uObj.id,
+                    email: uObj.email,
+                    nama: uObj.nama,
+                    role: uObj.role,
+                    isAktif: nextAktif,
+                    password: null
+                  }).then(function () {
+                    showToast('Akun ' + uObj.email + ' berhasil ' + (nextAktif ? 'diaktifkan' : 'dinonaktifkan') + '.', 'ok');
+                    w.Router.muatUlang();
+                  }, function (err) { showToast('Gagal: ' + err.message, 'err'); });
+                  return;
+                }
+
+                if (aksi === 'hapus-user') {
+                  openModal({
+                    title: 'Hapus Akun User',
+                    message: 'Hapus permanen akun "' + uObj.email + '" dari sistem dan Supabase Auth? Pengguna tidak akan bisa login lagi.',
+                    okText: 'Hapus Permanen',
+                    danger: true,
+                    onConfirm: function (close) {
+                      return w.T('admin.deleteUser', { userId: uObj.id }).then(function () {
+                        close();
+                        showToast('Akun ' + uObj.email + ' berhasil dihapus.', 'ok');
+                        w.Router.muatUlang();
+                      });
+                    }
+                  });
+                  return;
+                }
+
+                if (aksi === 'edit-user') {
+                  var htmlEdit =
+                    '<div class="field" style="margin-bottom:10px"><label>Email Akun</label>' +
+                    '<input class="input mono" type="text" value="' + esc(uObj.email) + '" disabled /></div>' +
+                    '<div class="field" style="margin-bottom:10px"><label for="inpEdNama">Nama Lengkap</label>' +
+                    '<input id="inpEdNama" class="input" type="text" value="' + esc(uObj.nama || '') + '" /></div>' +
+                    '<div class="grid-2" style="margin-bottom:10px">' +
+                    '<div class="field"><label for="selEdRole">Role Akses</label><select id="selEdRole" class="input"' + (uObj.isSuperAdmin ? ' disabled' : '') + '>' +
+                    '<option value="PENGGUNA"' + (uObj.role !== 'ADMIN' ? ' selected' : '') + '>PENGGUNA</option>' +
+                    '<option value="ADMIN"' + (uObj.role === 'ADMIN' ? ' selected' : '') + '>ADMIN</option></select></div>' +
+                    '<div class="field"><label for="selEdAktif">Status Akun</label><select id="selEdAktif" class="input"' + (uObj.isSuperAdmin ? ' disabled' : '') + '>' +
+                    '<option value="1"' + (uObj.isAktif !== false ? ' selected' : '') + '>Aktif</option>' +
+                    '<option value="0"' + (uObj.isAktif === false ? ' selected' : '') + '>Nonaktif</option></select></div>' +
+                    '</div>' +
+                    '<div class="field"><label for="inpEdPass">Reset / Ganti Password (kosongkan jika tidak diubah)</label>' +
+                    '<input id="inpEdPass" class="input mono" type="text" placeholder="Isi password baru minimal 6 karakter..." />' +
+                    '<div class="muted" style="font-size:11.5px;margin-top:4px">Password baru akan langsung berlaku untuk login &amp; tercatat aman untuk Admin.</div></div>';
+
+                  openModal({
+                    title: 'Edit User & Reset Password',
+                    html: htmlEdit,
+                    okText: 'Simpan Perubahan',
+                    onConfirm: function (close) {
+                      var nNama = (document.getElementById('inpEdNama').value || '').trim();
+                      var nRole = document.getElementById('selEdRole').value || 'PENGGUNA';
+                      var nAktif = document.getElementById('selEdAktif').value === '1';
+                      var nPass = document.getElementById('inpEdPass').value || '';
+                      if (nPass && nPass.length < 6) {
+                        showToast('Password baru minimal 6 karakter.', 'err');
+                        return Promise.reject(new Error('Password terlalu pendek.'));
+                      }
+                      return w.T('admin.saveUser', {
+                        userId: uObj.id,
+                        email: uObj.email,
+                        nama: nNama,
+                        role: nRole,
+                        isAktif: nAktif,
+                        password: nPass || null
+                      }).then(function () {
+                        close();
+                        showToast('Data user ' + uObj.email + (nPass ? ' & password baru' : '') + ' berhasil diperbarui!', 'ok');
+                        w.Router.muatUlang();
+                      });
+                    }
+                  });
+                }
+              };
+            });
+          });
+        }
+      });
+
 
       // ===========================================================================
       // AUTENTIKASI SUPABASE (Email & Password + RLS Authenticated Only)
@@ -6472,13 +7120,50 @@
 
       function masukSetelahAuth(user) {
         w.API.setUser(user || null);
-        var scr = document.getElementById('authScreen');
-        var shell = document.getElementById('appShell');
-        if (scr) { scr.classList.add('hidden'); scr.innerHTML = ''; }
-        if (shell) shell.classList.remove('hidden');
-        var uEl = document.getElementById('userEmailLabel');
-        if (uEl) uEl.textContent = (user && user.email) ? user.email : 'Petugas Perbendaharaan';
-        muatBootDanTampil(true);
+        var emailTxt = (user && user.email) ? user.email : 'Petugas Perbendaharaan';
+        var fallbackProf = {
+          email: emailTxt,
+          nama: emailTxt.split('@')[0],
+          role: emailTxt.toLowerCase() === 'hisyamrifai75@gmail.com' ? 'ADMIN' : 'PENGGUNA',
+          isAdmin: emailTxt.toLowerCase() === 'hisyamrifai75@gmail.com',
+          isSuperAdmin: emailTxt.toLowerCase() === 'hisyamrifai75@gmail.com',
+          isAktif: true
+        };
+
+        var lanjutkanMasuk = function (prof) {
+          prof = prof || fallbackProf;
+          if (prof.isAktif === false) {
+            w.API.setUser(null);
+            w.API.setProfile(null);
+            if (!w.API.isPreview() && w.API.isConfigured()) {
+              w.API.getClient().auth.signOut().catch(function () { });
+            }
+            tampilkanLayarLogin('Akun Anda sedang dinonaktifkan oleh Admin. Hubungi Admin Perbendaharaan.');
+            return;
+          }
+          w.API.setProfile(prof);
+          var scr = document.getElementById('authScreen');
+          var shell = document.getElementById('appShell');
+          if (scr) { scr.classList.add('hidden'); scr.innerHTML = ''; }
+          if (shell) shell.classList.remove('hidden');
+          var uEl = document.getElementById('userEmailLabel');
+          if (uEl) {
+            var rBadge = prof.isAdmin
+              ? ' <span class="badge b-ok" style="font-size:10px;padding:2px 6px">ADMIN</span>'
+              : ' <span class="badge" style="font-size:10px;padding:2px 6px">PENGGUNA</span>';
+            uEl.innerHTML = esc(emailTxt) + rBadge;
+          }
+          gambarSidebar();
+          muatBootDanTampil(true);
+        };
+
+        if (w.API.isPreview() || !w.API.isConfigured()) {
+          lanjutkanMasuk(fallbackProf);
+          return;
+        }
+        w.API.panggil('auth.meProfile', {}, { diam: true }).then(lanjutkanMasuk, function () {
+          lanjutkanMasuk(fallbackProf);
+        });
       }
 
       function cekSesiAuth() {
