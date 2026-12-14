@@ -1461,7 +1461,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.3.0',
+      APP_VERSION: '3.3.1',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -4157,11 +4157,13 @@
         sub: 'Ekstrak file/folder PDF SP2D secara otomatis, cek data ganda & simpan langsung menjadi Data Realisasi (LRA)',
         kerangka: 'tabel',
         muat: function () { return [['app.boot', {}]]; },
-        gambar: function (wadah, hasil) {
-          var b = hasil['app.boot'] || {};
-          var tahapAktif = b.tahapAktif ? esc(b.tahapAktif.namaTahap) : 'Belum ada APBD Aktif';
+        render: function (ctx) {
+          return pastikanBoot().then(function (b) {
+            if (ctx.basi()) return;
+            b = b || {};
+            var tahapAktif = b.tahapAktif ? esc(b.tahapAktif.namaTahap) : 'Belum ada APBD Aktif';
 
-          wadah.innerHTML =
+            ctx.el.innerHTML =
             '<div class="banner info" style="margin-bottom:14px">' +
             '<div><strong>Alur 1-Klik: PDF SP2D → LRA Supabase → Sumber Dana APBD Aktif (' + tahapAktif + ')</strong>' +
             '<div style="font-size:12.5px;margin-top:3px">Pilih file PDF atau 1 folder induk SP2D, klik <strong>Proses Ekstrak PDF</strong>, tinjau pratinjau & hasil cek anti data ganda, lalu klik <strong>Proses & Simpan ke LRA</strong> (atau unduh CSV/Excel arsip).</div></div>' +
@@ -4253,6 +4255,7 @@
             '</details></div>' +
             '</div>';
 
+          ctx.nanti(function () {
           // --- Helper internal halaman SP2D ---
           var inpFiles = document.getElementById('inpSp2dFiles');
           var inpFolder = document.getElementById('inpSp2dFolder');
@@ -4794,6 +4797,8 @@
           // Pulihkan tampilan jika sebelumnya sudah ada hasil ekstraksi di sesi ini
           tampilDaftarFile();
           renderHasil();
+          });
+          });
         }
       });
 
