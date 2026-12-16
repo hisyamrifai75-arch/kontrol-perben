@@ -1869,7 +1869,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.7.0',
+      APP_VERSION: '3.8.0',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -2551,9 +2551,15 @@
           var em = String(p.email || '').trim().toLowerCase();
           var pw = String(p.password || '');
           var nm = String(p.nama || '').trim();
-          var rl = String(p.role || 'PENGGUNA').toUpperCase() === 'ADMIN' ? 'ADMIN' : 'PENGGUNA';
+          var rUp = String(p.role || 'PENGGUNA').toUpperCase();
+          var rl = rUp === 'ADMIN' ? 'ADMIN' : (rUp === 'SKPD' ? 'SKPD' : 'PENGGUNA');
+          var kSkpd = rl === 'SKPD' ? String(p.kodeSkpd || '').trim() : '';
+          var nSkpd = rl === 'SKPD' ? String(p.namaSkpd || '').trim() : '';
           if (!em || !pw || pw.length < 6) {
             return Promise.reject(new ApiError('VALIDASI', 'Email wajib diisi dan password minimal 6 karakter.'));
+          }
+          if (rl === 'SKPD' && !kSkpd) {
+            return Promise.reject(new ApiError('VALIDASI', 'Akun role SKPD wajib memilih SKPD dari data APBD.'));
           }
           var creds = getCredentials();
           var tmpSb = w.supabase.createClient(creds.url, creds.key, {
@@ -2570,10 +2576,12 @@
             return sb.rpc('rpc_admin_save_user', {
               p_user_id: uid,
               p_email: em,
-              p_nama: nm || em.split('@')[0],
+              p_nama: nm || nSkpd || em.split('@')[0],
               p_role: rl,
               p_is_aktif: true,
-              p_password: pw
+              p_password: pw,
+              p_kode_skpd: kSkpd,
+              p_nama_skpd: nSkpd
             }).then(unwrap);
           });
         }
@@ -2585,7 +2593,9 @@
             p_nama: p.nama || '',
             p_role: p.role || 'PENGGUNA',
             p_is_aktif: p.isAktif !== false,
-            p_password: p.password ? String(p.password) : null
+            p_password: p.password ? String(p.password) : null,
+            p_kode_skpd: p.kodeSkpd || '',
+            p_nama_skpd: p.namaSkpd || ''
           }).then(unwrap);
         }
 
@@ -2623,6 +2633,15 @@
           if (_userProfile && typeof _userProfile.isAdmin === 'boolean') return !!_userProfile.isAdmin;
           var em = (_currentUser && _currentUser.email) ? String(_currentUser.email).trim().toLowerCase() : '';
           return em === 'hisyamrifai75@gmail.com';
+        },
+        isSkpd: function () {
+          return !!(_userProfile && (_userProfile.isSkpd || _userProfile.role === 'SKPD'));
+        },
+        getUserSkpd: function () {
+          return (_userProfile && _userProfile.kodeSkpd) ? String(_userProfile.kodeSkpd).trim() : '';
+        },
+        getUserSkpdNama: function () {
+          return (_userProfile && _userProfile.namaSkpd) ? String(_userProfile.namaSkpd).trim() : '';
         },
         hangatkan: function () { /* PostgreSQL selalu hangat */ },
         panggil: function (action, payload, o) {
@@ -2903,6 +2922,10 @@
         },
         tampilkan: function (mode) {
           var r = parseHash();
+          if (w.API && w.API.isSkpd && w.API.isSkpd() && r.id !== 'dashboard' && r.id !== 'cek') {
+            location.hash = '#/dashboard';
+            return;
+          }
           var def = Halaman[r.id];
           if (!def) return;
           aktifId = r.id;
@@ -3912,9 +3935,13 @@
         var multiN = (BOOT && BOOT.kpi) ? BOOT.kpi.multiAntrean : 0;
         var cur = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('?')[0] || 'dashboard';
         var isAdm = w.API && w.API.isAdmin();
-        var visibleMenu = MENU.filter(function (m) { return !m.adminOnly || isAdm; });
+        var isSkpdUser = w.API && w.API.isSkpd();
+        var visibleMenu = MENU.filter(function (m) {
+          if (isSkpdUser) return m.id === 'dashboard' || m.id === 'cek';
+          return !m.adminOnly || isAdm;
+        });
         nav.innerHTML = visibleMenu.map(function (m) {
-          var badge = (m.badgeKey === 'multi' && multiN > 0)
+          var badge = (!isSkpdUser && m.badgeKey === 'multi' && multiN > 0)
             ? '<span class="nav-badge">' + fmtNum(multiN) + '</span>'
             : (m.adminOnly ? '<span class="nav-badge" style="background:var(--accent-soft);color:var(--c-indigo-text)">Admin</span>' : '');
           return '<a href="#/' + m.id + '" class="nav-item' + (cur === m.id ? ' aktif' : '') + '" data-nav="' + m.id + '">' +
@@ -3922,13 +3949,18 @@
         }).join('');
         var bnav = document.getElementById('bottomNav');
         if (bnav) {
-          var utama = [MENU[0], MENU[1], MENU[2], MENU[3]];
+          var utama = isSkpdUser ? visibleMenu : [MENU[0], MENU[1], MENU[2], MENU[3]];
           bnav.innerHTML = utama.map(function (m) {
-            var dot = (m.badgeKey === 'multi' && multiN > 0) ? '<span class="bnav-dot">' + (multiN > 99 ? '99+' : multiN) + '</span>' : '';
+            var dot = (!isSkpdUser && m.badgeKey === 'multi' && multiN > 0) ? '<span class="bnav-dot">' + (multiN > 99 ? '99+' : multiN) + '</span>' : '';
             return '<a href="#/' + m.id + '" class="bnav-item' + (cur === m.id ? ' aktif' : '') + '" data-nav="' + m.id + '">' + w.IKON(m.ico, 18) + '<span>' + esc(m.label.split(' ')[0]) + '</span>' + dot + '</a>';
-          }).join('') + '<button type="button" class="bnav-item" id="btnBnavMore">' + w.IKON('menu', 18) + '<span>Lainnya</span></button>';
+          }).join('') + (isSkpdUser ? '' : ('<button type="button" class="bnav-item" id="btnBnavMore">' + w.IKON('menu', 18) + '<span>Lainnya</span></button>'));
           var moreBtn = document.getElementById('btnBnavMore');
           if (moreBtn) moreBtn.onclick = function () { document.getElementById('sidebar').classList.toggle('terbuka'); document.getElementById('drawerOverlay').classList.toggle('terbuka'); };
+        }
+        var selTahap = document.getElementById('selTahapAktif');
+        if (selTahap) {
+          selTahap.disabled = !!isSkpdUser;
+          selTahap.title = isSkpdUser ? 'Tahapan APBD Aktif (Hanya Baca untuk SKPD)' : 'Pilih Tahapan APBD Aktif';
         }
       }
 
@@ -4041,7 +4073,11 @@
 
             var prof = w.API.getProfile();
             var usr = w.API.getUser();
-            var sapaNama = (prof && prof.nama) ? prof.nama : ((usr && usr.email) ? usr.email.split('@')[0] : 'Petugas Perbendaharaan');
+            var isSkpdUser = w.API.isSkpd();
+            var skpdUserNama = w.API.getUserSkpdNama() || ((b.skpdList && b.skpdList[0]) ? b.skpdList[0].nama : '');
+            var sapaNama = isSkpdUser
+              ? (skpdUserNama || (prof && prof.nama) || 'SKPD')
+              : ((prof && prof.nama) ? prof.nama : ((usr && usr.email) ? usr.email.split('@')[0] : 'Petugas Perbendaharaan'));
             var isAdm = w.API.isAdmin();
             var tahapTxt = b.tahapAktif ? b.tahapAktif.namaTahap : 'Belum ada APBD Aktif';
 
@@ -4049,7 +4085,9 @@
               '<div class="light-portal-hero">' +
               '<div class="lph-left">' +
               '<h2 class="lph-title">Selamat Datang, ' + esc(sapaNama) + '!</h2>' +
-              '<p class="lph-sub">Pantau kecocokan Sumber Dana APBD, ekstraksi SP2D, dan realisasi LRA secara real-time. Tahapan aktif: <strong>' + esc(tahapTxt) + '</strong>.</p>' +
+              '<p class="lph-sub">' + (isSkpdUser
+                ? ('Portal monitoring APBD, Sumber Dana &amp; Realisasi LRA khusus <strong>' + esc(skpdUserNama || sapaNama) + '</strong>. Tahapan aktif: <strong>' + esc(tahapTxt) + '</strong>.')
+                : ('Pantau kecocokan Sumber Dana APBD, ekstraksi SP2D, dan realisasi LRA secara real-time. Tahapan aktif: <strong>' + esc(tahapTxt) + '</strong>.')) + '</p>' +
               '<a href="#/cek" class="lph-cta">' + w.IKON('search', 15) + ' Cek Sumber Dana &rsaquo;</a>' +
               '</div>' +
               '<div class="lph-stats">' +
@@ -4066,28 +4104,30 @@
               '</div>' +
               '</div>' +
 
-              '<div class="light-action-grid">' +
-              '<div class="lact-card blue">' +
-              '<div class="lact-top"><div class="lact-ico">' + w.IKON('search', 20) + '</div>' +
-              '<div><div class="lact-title">Cek Sumber Dana</div><div class="lact-desc">Cocokkan SKPD, Sub Kegiatan &amp; Rekening ke APBD Aktif.</div></div></div>' +
-              '<a href="#/cek" class="lact-btn">Cek Sekarang &rarr;</a>' +
-              '</div>' +
-              '<div class="lact-card green">' +
-              '<div class="lact-top"><div class="lact-ico">' + w.IKON('pdf', 20) + '</div>' +
-              '<div><div class="lact-title">Upload SP2D (PDF)</div><div class="lact-desc">Ekstrak PDF SP2D, cek APBD &amp; simpan otomatis ke LRA.</div></div></div>' +
-              '<a href="#/sp2d" class="lact-btn">Upload SP2D &rarr;</a>' +
-              '</div>' +
-              '<div class="lact-card purple">' +
-              '<div class="lact-top"><div class="lact-ico">' + w.IKON('multi', 20) + '</div>' +
-              '<div><div class="lact-title">Atur Multi Sumber</div><div class="lact-desc">' + (k.multiAntrean > 0 ? (fmtNum(k.multiAntrean) + ' baris menunggu penetapan 1 sumber.') : 'Semua realisasi sudah memiliki 1 sumber final.') + '</div></div></div>' +
-              '<a href="#/multi" class="lact-btn">Kelola Multi &rarr;</a>' +
-              '</div>' +
-              '<div class="lact-card orange">' +
-              '<div class="lact-top"><div class="lact-ico">' + w.IKON(isAdm ? 'report' : 'rekap', 20) + '</div>' +
-              '<div><div class="lact-title">' + (isAdm ? 'Laporan Realisasi' : 'Rekap Sisa Dana') + '</div><div class="lact-desc">' + (isAdm ? 'Unduh Laporan Realisasi 14 kolom per SKPD ke Excel.' : 'Pantau rekap pagu, realisasi &amp; sisa dana seluruh SKPD.') + '</div></div></div>' +
-              '<a href="#/' + (isAdm ? 'laporan' : 'rekap') + '" class="lact-btn">' + (isAdm ? 'Buka Laporan' : 'Lihat Rekap') + ' &rarr;</a>' +
-              '</div>' +
-              '</div>';
+              (isSkpdUser ? '' : (
+                '<div class="light-action-grid">' +
+                '<div class="lact-card blue">' +
+                '<div class="lact-top"><div class="lact-ico">' + w.IKON('search', 20) + '</div>' +
+                '<div><div class="lact-title">Cek Sumber Dana</div><div class="lact-desc">Cocokkan SKPD, Sub Kegiatan &amp; Rekening ke APBD Aktif.</div></div></div>' +
+                '<a href="#/cek" class="lact-btn">Cek Sekarang &rarr;</a>' +
+                '</div>' +
+                '<div class="lact-card green">' +
+                '<div class="lact-top"><div class="lact-ico">' + w.IKON('pdf', 20) + '</div>' +
+                '<div><div class="lact-title">Upload SP2D (PDF)</div><div class="lact-desc">Ekstrak PDF SP2D, cek APBD &amp; simpan otomatis ke LRA.</div></div></div>' +
+                '<a href="#/sp2d" class="lact-btn">Upload SP2D &rarr;</a>' +
+                '</div>' +
+                '<div class="lact-card purple">' +
+                '<div class="lact-top"><div class="lact-ico">' + w.IKON('multi', 20) + '</div>' +
+                '<div><div class="lact-title">Atur Multi Sumber</div><div class="lact-desc">' + (k.multiAntrean > 0 ? (fmtNum(k.multiAntrean) + ' baris menunggu penetapan 1 sumber.') : 'Semua realisasi sudah memiliki 1 sumber final.') + '</div></div></div>' +
+                '<a href="#/multi" class="lact-btn">Kelola Multi &rarr;</a>' +
+                '</div>' +
+                '<div class="lact-card orange">' +
+                '<div class="lact-top"><div class="lact-ico">' + w.IKON(isAdm ? 'report' : 'rekap', 20) + '</div>' +
+                '<div><div class="lact-title">' + (isAdm ? 'Laporan Realisasi' : 'Rekap Sisa Dana') + '</div><div class="lact-desc">' + (isAdm ? 'Unduh Laporan Realisasi 14 kolom per SKPD ke Excel.' : 'Pantau rekap pagu, realisasi &amp; sisa dana seluruh SKPD.') + '</div></div></div>' +
+                '<a href="#/' + (isAdm ? 'laporan' : 'rekap') + '" class="lact-btn">' + (isAdm ? 'Buka Laporan' : 'Lihat Rekap') + ' &rarr;</a>' +
+                '</div>' +
+                '</div>'
+              ));
 
             ctx.el.innerHTML =
               alertsHtml +
@@ -4103,8 +4143,8 @@
               '<span class="muted">Tahapan Aktif: <strong>' + esc(b.tahapAktif ? b.tahapAktif.namaTahap : 'Belum Ada') + '</strong></span>' +
               '</div></div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              '<a href="#/cek" class="btn btn-primary btn-sm">' + w.IKON('search', 15) + ' Cek Pengajuan</a>' +
-              '<a href="#/lra" class="btn btn-outline btn-sm">' + w.IKON('upload', 15) + ' Upload LRA</a>' +
+              '<a href="#/cek" class="btn btn-primary btn-sm">' + w.IKON('search', 15) + ' Cek Sumber Dana</a>' +
+              (isSkpdUser ? '' : ('<a href="#/lra" class="btn btn-outline btn-sm">' + w.IKON('upload', 15) + ' Upload LRA</a>')) +
               '</div></div>' +
               svgHeroLineChart(trend) +
               '</div>' +
@@ -4139,7 +4179,8 @@
               svgDonutSumber(b.topSumber, k.totalPagu) + '</div>' +
               '<div class="card"><div class="card-head"><h3 class="card-title">Peringatan Kontrol Perbendaharaan</h3></div>' +
               insights.map(function (ins) {
-                return '<a href="#/' + ins.nav + '" class="insight-item" style="text-decoration:none;color:inherit">' +
+                var targetNav = isSkpdUser ? 'cek' : ins.nav;
+                return '<a href="#/' + targetNav + '" class="insight-item" style="text-decoration:none;color:inherit">' +
                   '<div class="insight-left">' +
                   '<span class="insight-ico" style="background:' + ins.bg + ';color:' + ins.col + '">' + w.IKON(ins.ico, 16) + '</span>' +
                   '<span style="font-size:12.5px;color:var(--text-secondary)">' + esc(ins.text) + '</span></div>' +
@@ -4147,9 +4188,9 @@
               }).join('') +
               '</div></div></div>' +
 
-              // Tabel Top SKPD
-              '<div class="card"><div class="card-head"><h3 class="card-title">Top 10 SKPD Berdasarkan Realisasi LRA</h3>' +
-              '<a href="#/rekap" class="btn btn-outline btn-sm">Lihat Semua Rekap</a></div>' +
+              // Tabel Top SKPD (atau Ringkasan SKPD untuk Role SKPD)
+              '<div class="card"><div class="card-head"><h3 class="card-title">' + (isSkpdUser ? 'Ringkasan Pagu &amp; Realisasi SKPD Anda' : 'Top 10 SKPD Berdasarkan Realisasi LRA') + '</h3>' +
+              (isSkpdUser ? '<a href="#/cek" class="btn btn-outline btn-sm">Cek Rincian Rekening</a>' : '<a href="#/rekap" class="btn btn-outline btn-sm">Lihat Semua Rekap</a>') + '</div>' +
               '<div class="table-wrap"><table><thead><tr>' +
               '<th>#</th><th>SKPD</th><th class="num">Pagu APBD</th><th class="num">Realisasi LRA</th><th class="num">Sisa Dana</th><th class="num">Serapan</th><th>Status</th>' +
               '</tr></thead><tbody>' +
@@ -4170,7 +4211,10 @@
         render: function (ctx) {
           return pastikanBoot().then(function (b) {
             if (ctx.basi()) return;
-            var st = w.Router.state('cek', { kodeSkpd: '', kodeSubKeg: '', key: '' });
+            var isSkpdUser = w.API.isSkpd();
+            var lockedSkpd = isSkpdUser ? (w.API.getUserSkpd() || ((b.skpdList && b.skpdList[0]) ? b.skpdList[0].kode : '')) : '';
+            var st = w.Router.state('cek', { kodeSkpd: lockedSkpd, kodeSubKeg: '', key: '' });
+            if (isSkpdUser && lockedSkpd) st.kodeSkpd = lockedSkpd;
             if (ctx.q.key) st.key = ctx.q.key;
 
             ctx.el.innerHTML =
@@ -4200,8 +4244,10 @@
               var cbSkpd = buatCombobox(document.getElementById('cekSkpdCombo'), {
                 items: skpdItems,
                 value: st.kodeSkpd,
+                disabled: isSkpdUser,
                 placeholder: 'Ketik / pilih SKPD (' + skpdItems.length + ')...',
                 onChange: function (val) {
+                  if (isSkpdUser) return;
                   st.kodeSkpd = val; st.kodeSubKeg = ''; st.key = '';
                   cbRek.setDisabled(true, '-- Pilih Sub Kegiatan dahulu --');
                   document.getElementById('cekDetailArea').innerHTML = '';
@@ -4286,9 +4332,14 @@
               }
 
               document.getElementById('btnResetCek').onclick = function () {
-                st.kodeSkpd = ''; st.kodeSubKeg = ''; st.key = '';
-                cbSkpd.setValue('');
-                cbSub.setDisabled(true, '-- Pilih SKPD dahulu --');
+                st.kodeSkpd = isSkpdUser ? lockedSkpd : '';
+                st.kodeSubKeg = ''; st.key = '';
+                cbSkpd.setValue(st.kodeSkpd);
+                if (isSkpdUser && lockedSkpd) {
+                  loadSubKeg(lockedSkpd, '');
+                } else {
+                  cbSub.setDisabled(true, '-- Pilih SKPD dahulu --');
+                }
                 cbRek.setDisabled(true, '-- Pilih Sub Kegiatan dahulu --');
                 document.getElementById('cekDetailArea').innerHTML = '';
                 inpQuick.value = '';
@@ -4394,19 +4445,23 @@
           (rowsFile || '<tr><td colspan="3" class="muted" style="text-align:center;padding:18px">Belum ada realisasi pada rekening ini.</td></tr>') +
           '</tbody></table></div></div></div>' +
 
-          // Form Simulasi & Catat Pengajuan (dengan event.preventDefault)
-          '<div class="card"><div class="card-head"><h3 class="card-title">Simulasi &amp; Catat Kontrol Pengajuan</h3>' +
-          '<span class="badge b-indigo">ID Berikutnya: ' + esc(nextId) + '</span></div>' +
-          '<form id="formCatatPengajuan">' +
-          '<div class="grid-4">' +
-          '<div class="field"><label for="simNilai">Nilai Pengajuan (Rp)</label><input id="simNilai" class="input" type="text" placeholder="Contoh: 25.000.000" /></div>' +
-          '<div class="field"><label for="simNo">Nomor SPP / SPM</label><input id="simNo" class="input" type="text" placeholder="No. SPP / SPM..." /></div>' +
-          '<div class="field"><label for="simVerif">Nama Verifikator</label><input id="simVerif" class="input" type="text" placeholder="Petugas Perbendaharaan" /></div>' +
-          '<div class="field"><label for="simCat">Catatan</label><input id="simCat" class="input" type="text" placeholder="Keterangan verifikasi..." /></div>' +
-          '</div>' +
-          '<div id="simHasilBox" class="hidden" style="margin-top:12px"></div>' +
-          '<div style="margin-top:14px"><button type="submit" class="btn btn-primary" id="btnSimpanKontrol">' + w.IKON('check', 16) + ' Simpan ke Riwayat Kontrol</button></div>' +
-          '</form></div>';
+          // Form Simulasi & Catat Pengajuan (untuk Role SKPD: hanya simulasi sisa dana, tanpa simpan log)
+          (w.API.isSkpd()
+            ? ('<div class="card"><div class="card-head"><h3 class="card-title">Simulasi Cek Kecukupan Sisa Dana</h3></div>' +
+              '<div class="field" style="max-width:360px"><label for="simNilai">Masukkan Nilai Rencana Pengajuan (Rp)</label><input id="simNilai" class="input" type="text" placeholder="Contoh: 25.000.000" /></div>' +
+              '<div id="simHasilBox" class="hidden" style="margin-top:12px"></div></div>')
+            : ('<div class="card"><div class="card-head"><h3 class="card-title">Simulasi &amp; Catat Kontrol Pengajuan</h3>' +
+              '<span class="badge b-indigo">ID Berikutnya: ' + esc(nextId) + '</span></div>' +
+              '<form id="formCatatPengajuan">' +
+              '<div class="grid-4">' +
+              '<div class="field"><label for="simNilai">Nilai Pengajuan (Rp)</label><input id="simNilai" class="input" type="text" placeholder="Contoh: 25.000.000" /></div>' +
+              '<div class="field"><label for="simNo">Nomor SPP / SPM</label><input id="simNo" class="input" type="text" placeholder="No. SPP / SPM..." /></div>' +
+              '<div class="field"><label for="simVerif">Nama Verifikator</label><input id="simVerif" class="input" type="text" placeholder="Petugas Perbendaharaan" /></div>' +
+              '<div class="field"><label for="simCat">Catatan</label><input id="simCat" class="input" type="text" placeholder="Keterangan verifikasi..." /></div>' +
+              '</div>' +
+              '<div id="simHasilBox" class="hidden" style="margin-top:12px"></div>' +
+              '<div style="margin-top:14px"><button type="submit" class="btn btn-primary" id="btnSimpanKontrol">' + w.IKON('check', 16) + ' Simpan ke Riwayat Kontrol</button></div>' +
+              '</form></div>'));
 
         var inpNilai = document.getElementById('simNilai');
         var simBox = document.getElementById('simHasilBox');
@@ -4419,7 +4474,8 @@
             '<span class="mono">Proyeksi Sisa: ' + fmtRp(sisaAkhir) + '</span>';
         };
 
-        document.getElementById('formCatatPengajuan').onsubmit = function (ev) {
+        var formCatat = document.getElementById('formCatatPengajuan');
+        if (formCatat) formCatat.onsubmit = function (ev) {
           ev.preventDefault();
           var btn = document.getElementById('btnSimpanKontrol');
           btn.disabled = true;
@@ -7272,16 +7328,20 @@
             w.Q('admin.listUsers', {})
           ]).then(function (arr) {
             if (ctx.basi()) return;
+            var b = arr[0] || {};
+            var skpdMaster = b.skpdList || [];
+            var skpdByKode = {};
+            skpdMaster.forEach(function (s) { skpdByKode[s.kode] = s.nama; });
             var users = Array.isArray(arr[1]) ? arr[1] : [];
             var totAll = users.length;
             var totAdmin = users.filter(function (u) { return u.role === 'ADMIN'; }).length;
-            var totUser = users.filter(function (u) { return u.role !== 'ADMIN'; }).length;
-            var totAktif = users.filter(function (u) { return u.isAktif !== false; }).length;
+            var totUser = users.filter(function (u) { return u.role === 'PENGGUNA'; }).length;
+            var totSkpd = users.filter(function (u) { return u.role === 'SKPD'; }).length;
 
             var q = String(st.q || '').trim().toLowerCase();
             var filtered = users.filter(function (u) {
               if (!q) return true;
-              return (String(u.nama || '') + ' ' + String(u.email || '') + ' ' + String(u.role || '')).toLowerCase().indexOf(q) !== -1;
+              return (String(u.nama || '') + ' ' + String(u.email || '') + ' ' + String(u.role || '') + ' ' + String(u.namaSkpd || '') + ' ' + String(u.kodeSkpd || '')).toLowerCase().indexOf(q) !== -1;
             });
 
             var userMap = {};
@@ -7290,7 +7350,11 @@
             var rowsHtml = filtered.map(function (u) {
               var roleBadge = u.isSuperAdmin
                 ? '<span class="badge b-ok">ADMIN UTAMA</span>'
-                : (u.role === 'ADMIN' ? '<span class="badge b-info">ADMIN</span>' : '<span class="badge">PENGGUNA</span>');
+                : (u.role === 'ADMIN'
+                  ? '<span class="badge b-info">ADMIN</span>'
+                  : (u.role === 'SKPD'
+                    ? ('<span class="badge b-warn">SKPD</span><div style="font-size:11.5px;font-weight:600;margin-top:3px">' + esc(u.namaSkpd || skpdByKode[u.kodeSkpd] || u.kodeSkpd || '-') + '</div>')
+                    : '<span class="badge">PENGGUNA</span>'));
               var stBadge = u.isAktif !== false
                 ? '<span class="badge b-ok">Aktif</span>'
                 : '<span class="badge b-danger">Nonaktif</span>';
@@ -7329,24 +7393,29 @@
               '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtNum(totAdmin) + ' Admin</div><div class="kpi-foot"><span>Akses penuh seluruh 11 menu</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role Pengguna</span><span class="kpi-icon sky">' + w.IKON('users', 16) + '</span></div>' +
               '<div class="kpi-val">' + fmtNum(totUser) + ' Pengguna</div><div class="kpi-foot"><span>Akses 9 menu operasional</span></div></div>' +
-              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Akun Aktif</span><span class="kpi-icon amber">' + w.IKON('check', 16) + '</span></div>' +
-              '<div class="kpi-val">' + fmtNum(totAktif) + ' / ' + fmtNum(totAll) + '</div><div class="kpi-foot"><span>Akun nonaktif otomatis ditolak</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role SKPD</span><span class="kpi-icon amber">' + w.IKON('apbd', 16) + '</span></div>' +
+              '<div class="kpi-val">' + fmtNum(totSkpd) + ' Akun SKPD</div><div class="kpi-foot"><span>Khusus Dashboard &amp; Cek SKPD sendiri</span></div></div>' +
               '</div>' +
 
               '<div class="card" style="margin-bottom:16px">' +
               '<div class="card-head"><div><h3 class="card-title">' + w.IKON('userPlus', 17) + ' Tambah User Baru</h3>' +
-              '<div class="muted">Akun baru langsung aktif &amp; dapat langsung digunakan login tanpa perlu verifikasi email. Sesi Admin tidak terganggu.</div></div></div>' +
+              '<div class="muted">Akun baru langsung aktif tanpa verifikasi email. Pilih role <strong>SKPD</strong> untuk membatasi tampilan data khusus 1 SKPD (diambil otomatis dari APBD Aktif).</div></div></div>' +
               '<form id="formAddUser">' +
               '<div class="grid-4" style="margin-bottom:12px">' +
-              '<div class="field"><label for="inpNewNama">Nama Lengkap</label><input id="inpNewNama" class="input" type="text" required placeholder="Misal: Staf Perbendaharaan 1" /></div>' +
-              '<div class="field"><label for="inpNewEmail">Email Login</label><input id="inpNewEmail" class="input" type="email" required placeholder="staf@mappi.go.id" /></div>' +
+              '<div class="field"><label for="inpNewNama">Nama Lengkap / Instansi</label><input id="inpNewNama" class="input" type="text" required placeholder="Misal: Dinas Pendidikan" /></div>' +
+              '<div class="field"><label for="inpNewEmail">Email Login</label><input id="inpNewEmail" class="input" type="email" required placeholder="disdik@mappi.go.id" /></div>' +
               '<div class="field"><label for="inpNewPass">Password (min. 6 karakter)</label>' +
               '<div style="display:flex;gap:6px"><input id="inpNewPass" class="input mono" type="text" required minlength="6" placeholder="Ketik / klik Acak..." />' +
               '<button type="button" class="btn btn-outline btn-sm" id="btnGenPass" title="Buat Password Acak">Acak</button></div></div>' +
               '<div class="field"><label for="selNewRole">Role Akses</label><select id="selNewRole" class="input">' +
               '<option value="PENGGUNA">PENGGUNA (9 Menu Operasional)</option>' +
+              '<option value="SKPD">SKPD (Khusus Dashboard &amp; Cek SKPD Sendiri)</option>' +
               '<option value="ADMIN">ADMIN (Akses Penuh 11 Menu)</option>' +
               '</select></div>' +
+              '</div>' +
+              '<div id="wrapNewSkpd" class="field hidden" style="margin-bottom:12px;max-width:520px">' +
+              '<label>Pilih SKPD (Otomatis dari Data APBD Aktif — ' + fmtNum(skpdMaster.length) + ' SKPD)</label>' +
+              '<div id="newSkpdCombo"></div>' +
               '</div>' +
               '<button type="submit" class="btn btn-primary" id="btnSubmitAddUser">' + w.IKON('userPlus', 15) + ' Buat &amp; Aktifkan User</button>' +
               '</form></div>' +
@@ -7362,6 +7431,24 @@
               '</tbody></table></div></div>';
 
             ctx.nanti(function () {
+              var cbNewSkpd = buatCombobox(document.getElementById('newSkpdCombo'), {
+                items: skpdMaster.map(function (s) { return { value: s.kode, label: s.nama, sub: s.kode }; }),
+                value: '',
+                placeholder: 'Ketik / pilih SKPD dari APBD Aktif...',
+                onChange: function (val) {
+                  var nmInp = document.getElementById('inpNewNama');
+                  if (val && skpdByKode[val] && nmInp && !nmInp.value.trim()) {
+                    nmInp.value = skpdByKode[val];
+                  }
+                }
+              });
+
+              var selNewRole = document.getElementById('selNewRole');
+              var wrapNewSkpd = document.getElementById('wrapNewSkpd');
+              selNewRole.onchange = function () {
+                wrapNewSkpd.classList.toggle('hidden', this.value !== 'SKPD');
+              };
+
               document.getElementById('btnGenPass').onclick = function () {
                 var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
                 var out = 'Pbn';
@@ -7374,12 +7461,18 @@
                 var nama = (document.getElementById('inpNewNama').value || '').trim();
                 var email = (document.getElementById('inpNewEmail').value || '').trim().toLowerCase();
                 var pass = document.getElementById('inpNewPass').value || '';
-                var role = document.getElementById('selNewRole').value || 'PENGGUNA';
+                var role = selNewRole.value || 'PENGGUNA';
+                var kodeSkpd = role === 'SKPD' ? (cbNewSkpd.getValue() || '') : '';
+                var namaSkpd = kodeSkpd ? (skpdByKode[kodeSkpd] || '') : '';
+                if (role === 'SKPD' && !kodeSkpd) {
+                  showToast('Pilih SKPD dari daftar APBD terlebih dahulu untuk akun role SKPD.', 'err');
+                  return;
+                }
                 var btn = document.getElementById('btnSubmitAddUser');
                 btn.disabled = true;
                 btn.textContent = 'Mendaftarkan user...';
 
-                w.T('admin.createUser', { nama: nama, email: email, password: pass, role: role }).then(function () {
+                w.T('admin.createUser', { nama: nama, email: email, password: pass, role: role, kodeSkpd: kodeSkpd, namaSkpd: namaSkpd }).then(function () {
                   btn.disabled = false;
                   showToast('User "' + email + '" berhasil dibuat & langsung aktif!', 'ok');
                   w.Router.muatUlang();
@@ -7439,6 +7532,8 @@
                     email: uObj.email,
                     nama: uObj.nama,
                     role: uObj.role,
+                    kodeSkpd: uObj.kodeSkpd || '',
+                    namaSkpd: uObj.namaSkpd || '',
                     isAktif: nextAktif,
                     password: null
                   }).then(function () {
@@ -7469,20 +7564,24 @@
                   var htmlEdit =
                     '<div class="field" style="margin-bottom:10px"><label>Email Akun</label>' +
                     '<input class="input mono" type="text" value="' + esc(uObj.email) + '" disabled /></div>' +
-                    '<div class="field" style="margin-bottom:10px"><label for="inpEdNama">Nama Lengkap</label>' +
+                    '<div class="field" style="margin-bottom:10px"><label for="inpEdNama">Nama Lengkap / Instansi</label>' +
                     '<input id="inpEdNama" class="input" type="text" value="' + esc(uObj.nama || '') + '" /></div>' +
                     '<div class="grid-2" style="margin-bottom:10px">' +
                     '<div class="field"><label for="selEdRole">Role Akses</label><select id="selEdRole" class="input"' + (uObj.isSuperAdmin ? ' disabled' : '') + '>' +
-                    '<option value="PENGGUNA"' + (uObj.role !== 'ADMIN' ? ' selected' : '') + '>PENGGUNA</option>' +
+                    '<option value="PENGGUNA"' + (uObj.role === 'PENGGUNA' ? ' selected' : '') + '>PENGGUNA</option>' +
+                    '<option value="SKPD"' + (uObj.role === 'SKPD' ? ' selected' : '') + '>SKPD (Khusus 1 SKPD)</option>' +
                     '<option value="ADMIN"' + (uObj.role === 'ADMIN' ? ' selected' : '') + '>ADMIN</option></select></div>' +
                     '<div class="field"><label for="selEdAktif">Status Akun</label><select id="selEdAktif" class="input"' + (uObj.isSuperAdmin ? ' disabled' : '') + '>' +
                     '<option value="1"' + (uObj.isAktif !== false ? ' selected' : '') + '>Aktif</option>' +
                     '<option value="0"' + (uObj.isAktif === false ? ' selected' : '') + '>Nonaktif</option></select></div>' +
                     '</div>' +
+                    '<div id="wrapEdSkpd" class="field' + (uObj.role === 'SKPD' ? '' : ' hidden') + '" style="margin-bottom:10px">' +
+                    '<label>SKPD Terkait (Otomatis dari APBD Aktif)</label><div id="edSkpdCombo"></div></div>' +
                     '<div class="field"><label for="inpEdPass">Reset / Ganti Password (kosongkan jika tidak diubah)</label>' +
                     '<input id="inpEdPass" class="input mono" type="text" placeholder="Isi password baru minimal 6 karakter..." />' +
                     '<div class="muted" style="font-size:11.5px;margin-top:4px">Password baru akan langsung berlaku untuk login &amp; tercatat aman untuk Admin.</div></div>';
 
+                  var cbEdSkpd = null;
                   openModal({
                     title: 'Edit User & Reset Password',
                     html: htmlEdit,
@@ -7492,6 +7591,12 @@
                       var nRole = document.getElementById('selEdRole').value || 'PENGGUNA';
                       var nAktif = document.getElementById('selEdAktif').value === '1';
                       var nPass = document.getElementById('inpEdPass').value || '';
+                      var nKodeSkpd = nRole === 'SKPD' ? (cbEdSkpd ? cbEdSkpd.getValue() : '') : '';
+                      var nNamaSkpd = nKodeSkpd ? (skpdByKode[nKodeSkpd] || '') : '';
+                      if (nRole === 'SKPD' && !nKodeSkpd) {
+                        showToast('Pilih SKPD terlebih dahulu untuk akun role SKPD.', 'err');
+                        return Promise.reject(new Error('SKPD belum dipilih.'));
+                      }
                       if (nPass && nPass.length < 6) {
                         showToast('Password baru minimal 6 karakter.', 'err');
                         return Promise.reject(new Error('Password terlalu pendek.'));
@@ -7501,6 +7606,8 @@
                         email: uObj.email,
                         nama: nNama,
                         role: nRole,
+                        kodeSkpd: nKodeSkpd,
+                        namaSkpd: nNamaSkpd,
                         isAktif: nAktif,
                         password: nPass || null
                       }).then(function () {
@@ -7510,6 +7617,15 @@
                       });
                     }
                   });
+
+                  cbEdSkpd = buatCombobox(document.getElementById('edSkpdCombo'), {
+                    items: skpdMaster.map(function (s) { return { value: s.kode, label: s.nama, sub: s.kode }; }),
+                    value: uObj.kodeSkpd || '',
+                    placeholder: 'Ketik / pilih SKPD dari APBD Aktif...'
+                  });
+                  document.getElementById('selEdRole').onchange = function () {
+                    document.getElementById('wrapEdSkpd').classList.toggle('hidden', this.value !== 'SKPD');
+                  };
                 }
               };
             });
@@ -7639,8 +7755,13 @@
           if (uEl) {
             var rBadge = prof.isAdmin
               ? ' <span class="badge b-ok" style="font-size:10px;padding:2px 6px">ADMIN</span>'
-              : ' <span class="badge" style="font-size:10px;padding:2px 6px">PENGGUNA</span>';
-            uEl.innerHTML = esc(emailTxt) + rBadge;
+              : (prof.isSkpd || prof.role === 'SKPD'
+                ? ' <span class="badge b-warn" style="font-size:10px;padding:2px 6px">SKPD</span>'
+                : ' <span class="badge" style="font-size:10px;padding:2px 6px">PENGGUNA</span>');
+            var skpdSub = ((prof.isSkpd || prof.role === 'SKPD') && prof.namaSkpd)
+              ? ('<div style="font-size:10.5px;font-weight:600;color:var(--c-indigo-text);margin-top:2px">' + esc(prof.namaSkpd) + '</div>')
+              : '';
+            uEl.innerHTML = esc(emailTxt) + rBadge + skpdSub;
           }
           gambarSidebar();
           muatBootDanTampil(true);
