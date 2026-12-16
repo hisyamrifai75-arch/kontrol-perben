@@ -75,53 +75,53 @@
     }
 
     [data-theme="light"] {
-      --bg-canvas: #F3F6FA;
+      --bg-canvas: #F4F7FC;
       --bg-shell: #FFFFFF;
       --bg-card: #FFFFFF;
-      --bg-elevated: #F8FAFC;
-      --bg-hover: #EEF2F8;
-      --border: #DCE3EE;
-      --border-strong: #C4CFE0;
-      --accent: #4F46E5;
-      --accent-hover: #4338CA;
-      --accent-soft: rgba(79, 70, 229, 0.11);
+      --bg-elevated: #F5F8FE;
+      --bg-hover: #ECF2FC;
+      --border: #E2E9F5;
+      --border-strong: #C5D4EC;
+      --accent: #1557D0;
+      --accent-hover: #0F44AE;
+      --accent-soft: rgba(21, 87, 208, 0.11);
       --ok: #16A34A;
       --ok-soft: rgba(22, 163, 74, 0.12);
       --info: #0284C7;
       --info-soft: rgba(2, 132, 199, 0.12);
-      --warn: #D97706;
-      --warn-soft: rgba(217, 119, 6, 0.13);
+      --warn: #EA580C;
+      --warn-soft: rgba(234, 88, 12, 0.12);
       --danger: #DC2626;
       --danger-soft: rgba(220, 38, 38, 0.11);
-      --text-primary: #0F172A;
-      --text-secondary: #334155;
-      --text-muted: #64748B;
+      --text-primary: #0F2347;
+      --text-secondary: #3B4C6B;
+      --text-muted: #697A98;
       --c-ok-text: #15803D;
-      --c-info-text: #0369A1;
-      --c-indigo-text: #4338CA;
+      --c-info-text: #1557D0;
+      --c-indigo-text: #1557D0;
       --c-danger-text: #B91C1C;
-      --c-warn-text: #B45309;
+      --c-warn-text: #C2410C;
       --bg-table: #FFFFFF;
-      --bg-thead: #F1F5F9;
-      --bg-row-hover: #F8FAFC;
-      --bg-topbar: rgba(255, 255, 255, 0.92);
+      --bg-thead: #F1F5FD;
+      --bg-row-hover: #F6F9FF;
+      --bg-topbar: rgba(255, 255, 255, 0.96);
       --bg-quick: #FFFFFF;
-      --bg-drop: #F8FAFC;
-      --bg-sidebar-foot: linear-gradient(155deg, #EEF2FF 0%, #F8FAFC 100%);
-      --svg-track: #E2E8F0;
-      --svg-grid: #CBD5E1;
+      --bg-drop: #F7FAFF;
+      --bg-sidebar-foot: linear-gradient(155deg, #EEF4FF 0%, #F7FAFF 100%);
+      --svg-track: #E4ECF7;
+      --svg-grid: #D5E0F2;
       --svg-label: #64748B;
-      --svg-ink: #0F172A;
-      --sk-a: #E2E8F0;
-      --sk-b: #F1F5F9;
-      --row-border: #E2E8F0;
-      --alert-warn-text: #92400E;
+      --svg-ink: #0F2347;
+      --sk-a: #E4ECF7;
+      --sk-b: #F2F6FD;
+      --row-border: #E8EEF8;
+      --alert-warn-text: #9A3412;
       --alert-ok-text: #166534;
       --alert-danger-text: #991B1B;
-      --toast-bg: #0F172A;
-      --toast-ok-bg: #14532D;
-      --toast-err-bg: #7F1D1D;
-      --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+      --toast-bg: #0F2D6B;
+      --toast-ok-bg: #15803D;
+      --toast-err-bg: #991B1B;
+      --shadow: 0 6px 22px rgba(15, 45, 107, 0.06);
     }
 
     *,
@@ -1367,6 +1367,410 @@
         justify-content: center;
       }
     }
+
+    /* ============================================================================
+     * ROYAL BLUE CLEAN PORTAL — KHUSUS MODE TERANG ([data-theme="light"]) v3.7.0
+     * (Mode Gelap / Dark Midnight tetap 100% utuh tidak terpengaruh)
+     * ============================================================================ */
+    .light-portal-hero,
+    .light-action-grid,
+    .light-portal-footer {
+      display: none;
+    }
+
+    [data-theme="light"] .sidebar {
+      box-shadow: 2px 0 20px rgba(15, 45, 107, 0.045);
+      border-right-color: #E6ECF6;
+    }
+
+    [data-theme="light"] .brand-logo {
+      background: linear-gradient(135deg, #1348B8 0%, #2563EB 60%, #16A34A 100%);
+      box-shadow: 0 4px 12px rgba(21, 87, 208, 0.28);
+    }
+
+    [data-theme="light"] .brand-title,
+    [data-theme="light"] #pageTitle,
+    [data-theme="light"] .card-title {
+      color: #0F2D6B;
+    }
+
+    [data-theme="light"] #pageTitle {
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    [data-theme="light"] .topbar {
+      background: #FFFFFF;
+      border-bottom: 1px solid #E6ECF6;
+      box-shadow: 0 2px 12px rgba(15, 45, 107, 0.035);
+    }
+
+    [data-theme="light"] .nav-item {
+      color: #4A5B78;
+      border-radius: 11px;
+      font-weight: 500;
+    }
+
+    [data-theme="light"] .nav-item:hover {
+      background: #EEF4FF;
+      color: #1557D0;
+    }
+
+    [data-theme="light"] .nav-item.aktif {
+      background: linear-gradient(90deg, #1246B3 0%, #1D63DC 100%);
+      color: #FFFFFF;
+      font-weight: 600;
+      box-shadow: 0 6px 16px rgba(21, 87, 208, 0.28);
+    }
+
+    [data-theme="light"] .nav-item.aktif svg {
+      color: #FFFFFF;
+    }
+
+    [data-theme="light"] .nav-item.aktif .nav-badge {
+      background: rgba(255, 255, 255, 0.24) !important;
+      color: #FFFFFF !important;
+    }
+
+    [data-theme="light"] .card,
+    [data-theme="light"] .kpi-card {
+      background: #FFFFFF;
+      border: 1px solid #E6ECF6;
+      border-radius: 16px;
+      box-shadow: 0 6px 20px rgba(15, 45, 107, 0.05);
+    }
+
+    [data-theme="light"] .kpi-card {
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    [data-theme="light"] .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 26px rgba(15, 45, 107, 0.09);
+    }
+
+    [data-theme="light"] .kpi-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      color: #FFFFFF !important;
+      box-shadow: 0 4px 12px rgba(15, 45, 107, 0.14);
+    }
+
+    [data-theme="light"] .kpi-icon.indigo {
+      background: linear-gradient(135deg, #1D4ED8, #3B82F6);
+    }
+
+    [data-theme="light"] .kpi-icon.emerald {
+      background: linear-gradient(135deg, #15803D, #22C55E);
+    }
+
+    [data-theme="light"] .kpi-icon.sky {
+      background: linear-gradient(135deg, #6D28D9, #8B5CF6);
+    }
+
+    [data-theme="light"] .kpi-icon.amber {
+      background: linear-gradient(135deg, #EA580C, #F59E0B);
+    }
+
+    [data-theme="light"] .kpi-icon.danger {
+      background: linear-gradient(135deg, #DC2626, #F87171);
+    }
+
+    [data-theme="light"] .btn-primary {
+      background: linear-gradient(90deg, #144EC0 0%, #2563EB 100%);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(21, 87, 208, 0.24);
+    }
+
+    [data-theme="light"] .btn-primary:hover {
+      background: linear-gradient(90deg, #0F40A6 0%, #1D4ED8 100%);
+    }
+
+    [data-theme="light"] .btn-ok {
+      background: linear-gradient(90deg, #15803D 0%, #16A34A 100%);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(22, 163, 74, 0.22);
+    }
+
+    [data-theme="light"] .btn-outline {
+      background: #FFFFFF;
+      border-color: #D5E0F2;
+      color: #1E3A6E;
+    }
+
+    [data-theme="light"] .btn-outline:hover {
+      background: #EEF4FF;
+      border-color: #93B4EC;
+      color: #1557D0;
+    }
+
+    [data-theme="light"] .tahap-select,
+    [data-theme="light"] .input,
+    [data-theme="light"] select.input {
+      background: #FFFFFF;
+      border-color: #D5E0F2;
+      color: #0F2347;
+    }
+
+    [data-theme="light"] .input:focus,
+    [data-theme="light"] select.input:focus,
+    [data-theme="light"] .tahap-select:focus {
+      border-color: #1557D0;
+      box-shadow: 0 0 0 3px rgba(21, 87, 208, 0.14);
+    }
+
+    [data-theme="light"] table thead th {
+      background: #F1F5FD;
+      color: #1E3A8A;
+      border-bottom: 1px solid #DCE6F7;
+    }
+
+    [data-theme="light"] .auth-screen {
+      background: linear-gradient(135deg, #E8F0FE 0%, #F4F7FC 55%, #ECFDF5 100%);
+    }
+
+    [data-theme="light"] .auth-card {
+      border-top: 4px solid #1557D0;
+      box-shadow: 0 18px 45px rgba(15, 45, 107, 0.12);
+    }
+
+    /* Hero Banner Biru Royal (Khusus Dashboard Mode Terang) */
+    [data-theme="light"] .light-portal-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding: 24px 28px;
+      margin-bottom: 16px;
+      border-radius: 18px;
+      color: #FFFFFF;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 82% 20%, rgba(255, 255, 255, 0.16) 0%, transparent 42%),
+        radial-gradient(circle at 14% 92%, rgba(56, 189, 248, 0.24) 0%, transparent 45%),
+        linear-gradient(125deg, #0B3A9A 0%, #1557D0 52%, #246BEB 100%);
+      box-shadow: 0 12px 30px rgba(21, 87, 208, 0.24);
+    }
+
+    .lph-left {
+      max-width: 540px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .lph-title {
+      font-size: 23px;
+      font-weight: 800;
+      line-height: 1.25;
+      margin: 0 0 6px;
+      letter-spacing: -0.015em;
+      color: #FFFFFF;
+    }
+
+    .lph-sub {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.88);
+      margin: 0 0 16px;
+      line-height: 1.5;
+    }
+
+    .lph-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      color: #1557D0;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      box-shadow: 0 6px 16px rgba(9, 28, 74, 0.18);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .lph-cta:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(9, 28, 74, 0.24);
+    }
+
+    .lph-stats {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1;
+    }
+
+    .lph-glass {
+      min-width: 155px;
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #0F2347;
+      box-shadow: 0 8px 22px rgba(9, 28, 74, 0.16);
+    }
+
+    .lph-glass-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748B;
+      margin-bottom: 4px;
+    }
+
+    .lph-glass-val {
+      font-size: 19px;
+      font-weight: 800;
+      color: #0F2D6B;
+      line-height: 1.2;
+    }
+
+    .lph-glass-sub {
+      font-size: 11.5px;
+      color: #16A34A;
+      font-weight: 600;
+      margin-top: 3px;
+    }
+
+    /* 4 Kartu Aksi Cepat Pastel Berwarna (Khusus Dashboard Mode Terang) */
+    [data-theme="light"] .light-action-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .lact-card {
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid transparent;
+      box-shadow: 0 4px 16px rgba(15, 45, 107, 0.04);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .lact-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(15, 45, 107, 0.09);
+    }
+
+    .lact-card.blue {
+      background: linear-gradient(180deg, #F0F6FF 0%, #E7F1FF 100%);
+      border-color: #D6E6FF;
+    }
+
+    .lact-card.green {
+      background: linear-gradient(180deg, #EEFCF4 0%, #E4F9EC 100%);
+      border-color: #CCF0DA;
+    }
+
+    .lact-card.purple {
+      background: linear-gradient(180deg, #F5F1FF 0%, #ECE6FF 100%);
+      border-color: #DFD5FF;
+    }
+
+    .lact-card.orange {
+      background: linear-gradient(180deg, #FFF7ED 0%, #FFEDD5 100%);
+      border-color: #FDE0BE;
+    }
+
+    .lact-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .lact-ico {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      box-shadow: 0 5px 12px rgba(15, 45, 107, 0.14);
+    }
+
+    .lact-card.blue .lact-ico { background: linear-gradient(135deg, #1D4ED8, #3B82F6); }
+    .lact-card.green .lact-ico { background: linear-gradient(135deg, #15803D, #22C55E); }
+    .lact-card.purple .lact-ico { background: linear-gradient(135deg, #6D28D9, #8B5CF6); }
+    .lact-card.orange .lact-ico { background: linear-gradient(135deg, #EA580C, #F59E0B); }
+
+    .lact-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #0F2347;
+      margin: 0 0 3px;
+    }
+
+    .lact-desc {
+      font-size: 11.8px;
+      color: #526380;
+      line-height: 1.4;
+    }
+
+    .lact-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      color: #FFFFFF;
+      font-size: 12.2px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: filter 0.15s ease;
+    }
+
+    .lact-btn:hover { filter: brightness(0.93); }
+    .lact-card.blue .lact-btn { background: linear-gradient(90deg, #1557D0, #2563EB); }
+    .lact-card.green .lact-btn { background: linear-gradient(90deg, #15803D, #22C55E); }
+    .lact-card.purple .lact-btn { background: linear-gradient(90deg, #6D28D9, #7C3AED); }
+    .lact-card.orange .lact-btn { background: linear-gradient(90deg, #EA580C, #F59E0B); }
+
+    /* Strip Footer Biru Royal (Khusus Mode Terang) */
+    [data-theme="light"] .light-portal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 24px;
+      margin-top: auto;
+      background: linear-gradient(90deg, #0D3B9E 0%, #1557D0 60%, #1D63DC 100%);
+      color: rgba(255, 255, 255, 0.92);
+      font-size: 12px;
+    }
+
+    @media (max-width: 1100px) {
+      [data-theme="light"] .light-action-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      [data-theme="light"] .light-action-grid {
+        grid-template-columns: 1fr;
+      }
+      [data-theme="light"] .light-portal-hero {
+        padding: 18px;
+      }
+      [data-theme="light"] .light-portal-footer {
+        padding-bottom: 76px;
+      }
+    }
   </style>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -1436,6 +1840,10 @@
       </header>
 
       <main id="isi" class="content-wrap"></main>
+      <footer class="light-portal-footer" aria-label="Footer Portal">
+        <span><strong>Perbendaharaan Intelligence</strong> — Bidang Perbendaharaan Kab. Mappi TA 2026</span>
+        <span>Kontrol Sumber Dana APBD, Ekstraksi SP2D &amp; Realisasi LRA</span>
+      </footer>
     </div>
 
     <!-- Navigasi Bawah Khusus Mobile (Bottom Navigation Bar) -->
@@ -1461,7 +1869,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.6.1',
+      APP_VERSION: '3.7.0',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -3631,8 +4039,59 @@
                 '<div class="prog-track"><div class="prog-fill" style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + pCols[idx % 4] + '"></div></div></div>';
             }).join('');
 
+            var prof = w.API.getProfile();
+            var usr = w.API.getUser();
+            var sapaNama = (prof && prof.nama) ? prof.nama : ((usr && usr.email) ? usr.email.split('@')[0] : 'Petugas Perbendaharaan');
+            var isAdm = w.API.isAdmin();
+            var tahapTxt = b.tahapAktif ? b.tahapAktif.namaTahap : 'Belum ada APBD Aktif';
+
+            var lightPortalHtml =
+              '<div class="light-portal-hero">' +
+              '<div class="lph-left">' +
+              '<h2 class="lph-title">Selamat Datang, ' + esc(sapaNama) + '!</h2>' +
+              '<p class="lph-sub">Pantau kecocokan Sumber Dana APBD, ekstraksi SP2D, dan realisasi LRA secara real-time. Tahapan aktif: <strong>' + esc(tahapTxt) + '</strong>.</p>' +
+              '<a href="#/cek" class="lph-cta">' + w.IKON('search', 15) + ' Cek Sumber Dana &rsaquo;</a>' +
+              '</div>' +
+              '<div class="lph-stats">' +
+              '<div class="lph-glass">' +
+              '<div class="lph-glass-lbl">Total Realisasi LRA</div>' +
+              '<div class="lph-glass-val">' + fmtRingkas(k.totalRealisasi) + '</div>' +
+              '<div class="lph-glass-sub">' + fmtNum(k.totalDokumen || 0) + ' baris transaksi</div>' +
+              '</div>' +
+              '<div class="lph-glass">' +
+              '<div class="lph-glass-lbl">Serapan APBD</div>' +
+              '<div class="lph-glass-val">' + (k.persenSerapan || 0).toFixed(2).replace('.', ',') + '%</div>' +
+              '<div class="lph-glass-sub">Sisa: ' + fmtRingkas(k.totalSisa) + '</div>' +
+              '</div>' +
+              '</div>' +
+              '</div>' +
+
+              '<div class="light-action-grid">' +
+              '<div class="lact-card blue">' +
+              '<div class="lact-top"><div class="lact-ico">' + w.IKON('search', 20) + '</div>' +
+              '<div><div class="lact-title">Cek Sumber Dana</div><div class="lact-desc">Cocokkan SKPD, Sub Kegiatan &amp; Rekening ke APBD Aktif.</div></div></div>' +
+              '<a href="#/cek" class="lact-btn">Cek Sekarang &rarr;</a>' +
+              '</div>' +
+              '<div class="lact-card green">' +
+              '<div class="lact-top"><div class="lact-ico">' + w.IKON('pdf', 20) + '</div>' +
+              '<div><div class="lact-title">Upload SP2D (PDF)</div><div class="lact-desc">Ekstrak PDF SP2D, cek APBD &amp; simpan otomatis ke LRA.</div></div></div>' +
+              '<a href="#/sp2d" class="lact-btn">Upload SP2D &rarr;</a>' +
+              '</div>' +
+              '<div class="lact-card purple">' +
+              '<div class="lact-top"><div class="lact-ico">' + w.IKON('multi', 20) + '</div>' +
+              '<div><div class="lact-title">Atur Multi Sumber</div><div class="lact-desc">' + (k.multiAntrean > 0 ? (fmtNum(k.multiAntrean) + ' baris menunggu penetapan 1 sumber.') : 'Semua realisasi sudah memiliki 1 sumber final.') + '</div></div></div>' +
+              '<a href="#/multi" class="lact-btn">Kelola Multi &rarr;</a>' +
+              '</div>' +
+              '<div class="lact-card orange">' +
+              '<div class="lact-top"><div class="lact-ico">' + w.IKON(isAdm ? 'report' : 'rekap', 20) + '</div>' +
+              '<div><div class="lact-title">' + (isAdm ? 'Laporan Realisasi' : 'Rekap Sisa Dana') + '</div><div class="lact-desc">' + (isAdm ? 'Unduh Laporan Realisasi 14 kolom per SKPD ke Excel.' : 'Pantau rekap pagu, realisasi &amp; sisa dana seluruh SKPD.') + '</div></div></div>' +
+              '<a href="#/' + (isAdm ? 'laporan' : 'rekap') + '" class="lact-btn">' + (isAdm ? 'Buka Laporan' : 'Lihat Rekap') + ' &rarr;</a>' +
+              '</div>' +
+              '</div>';
+
             ctx.el.innerHTML =
               alertsHtml +
+              lightPortalHtml +
               // Hero Card
               '<div class="card">' +
               '<div class="card-head"><div>' +
@@ -6595,7 +7054,7 @@
 
       w.Router.daftar('laporan', {
         judul: 'Laporan Realisasi (APBD + LRA)',
-        sub: 'Laporan Realisasi 12 kolom resmi khusus 1 Sumber Dana (tampil seluruh APBD termasuk Realisasi Rp 0) — Khusus Admin',
+        sub: 'Laporan Realisasi 14 kolom resmi khusus 1 Sumber Dana (Kode/Nama Sub SKPD, Program, Kegiatan, Sub Kegiatan, Rekening, Sumber Dana, Pagu & Realisasi) — Khusus Admin',
         kerangka: 'tabel',
         muat: function () { return [['app.boot', {}]]; },
         render: function (ctx) {
@@ -6607,7 +7066,7 @@
           ]).then(function (arr) {
             if (ctx.basi()) return;
             var b = arr[0] || {};
-            var lap = arr[1] || { totalRows: 0, totalRealisasi: 0, missingProgKegCount: 0, excludedMultiRows: 0, excludedMultiNilai: 0, items: [] };
+            var lap = arr[1] || { totalRows: 0, totalPagu: 0, totalRealisasi: 0, missingProgKegCount: 0, excludedMultiRows: 0, excludedMultiNilai: 0, items: [] };
             var items = lap.items || [];
             var skpdLabel = 'Semua SKPD';
             if (st.skpd && b.skpdList) {
@@ -6616,6 +7075,7 @@
             }
             var tahapAktif = b.tahapAktif ? b.tahapAktif.namaTahap : 'Belum ada APBD';
             var tahapId = b.tahapAktif ? b.tahapAktif.id : '';
+            var persenSerap = (Number(lap.totalPagu) > 0) ? ((Number(lap.totalRealisasi) / Number(lap.totalPagu)) * 100) : 0;
 
             var PER_PAGE = 100;
             var totalPages = Math.max(1, Math.ceil(items.length / PER_PAGE));
@@ -6626,7 +7086,8 @@
             var rowsHtml = pageItems.map(function (r) {
               return '<tr>' +
                 '<td class="mono" style="text-align:center">' + fmtNum(r.no) + '</td>' +
-                '<td class="wrap-text"><strong>' + esc(r.namaSkpd || '-') + '</strong></td>' +
+                '<td class="mono">' + esc(r.kodeSubSkpd || r.kodeSkpd || '-') + '</td>' +
+                '<td class="wrap-text"><strong>' + esc(r.namaSubSkpd || r.namaSkpd || '-') + '</strong></td>' +
                 '<td class="mono">' + esc(r.kodeProgram || '-') + '</td>' +
                 '<td class="wrap-text">' + esc(r.namaProgram || '-') + '</td>' +
                 '<td class="mono">' + esc(r.kodeKegiatan || '-') + '</td>' +
@@ -6636,6 +7097,7 @@
                 '<td class="mono" style="color:var(--c-info-text)">' + esc(r.kodeRek || '-') + '</td>' +
                 '<td class="wrap-text">' + esc(r.namaRek || '-') + '</td>' +
                 '<td class="wrap-text"><span class="badge b-ok" style="font-size:11px">' + esc(r.sumberDana || '-') + '</span></td>' +
+                '<td class="num" style="font-weight:600">' + fmtRp(r.pagu || 0) + '</td>' +
                 '<td class="num" style="font-weight:700;color:' + (Number(r.realisasi) > 0 ? 'var(--c-ok-text)' : 'var(--text-muted)') + '">' + fmtRp(r.realisasi) + '</td>' +
                 '</tr>';
             }).join('');
@@ -6656,13 +7118,15 @@
               : '';
 
             ctx.el.innerHTML =
-              '<div class="grid-3" style="margin-bottom:16px">' +
+              '<div class="grid-4" style="margin-bottom:16px">' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Baris Laporan (1 Sumber Dana)</span><span class="kpi-icon indigo">' + w.IKON('report', 16) + '</span></div>' +
               '<div class="kpi-val">' + fmtNum(lap.totalRows) + ' Baris</div><div class="kpi-foot"><span>' + (st.onlyRealized ? 'Hanya yang sudah terealisasi (> 0)' : 'Seluruh APBD 1 Sumber Dana (termasuk Rp 0)') + '</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Pagu Terfilter</span><span class="kpi-icon sky">' + w.IKON('apbd', 16) + '</span></div>' +
+              '<div class="kpi-val" style="color:var(--c-info-text)">' + fmtRp(lap.totalPagu || 0) + '</div><div class="kpi-foot"><span>Tahap: ' + esc(tahapAktif) + '</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Realisasi (FINAL)</span><span class="kpi-icon emerald">' + w.IKON('wallet', 16) + '</span></div>' +
-              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(lap.totalRealisasi) + '</div><div class="kpi-foot"><span>Khusus 1 Sumber Dana • Tahap: ' + esc(tahapAktif) + '</span></div></div>' +
-              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">SKPD Terpilih</span><span class="kpi-icon sky">' + w.IKON('apbd', 16) + '</span></div>' +
-              '<div class="kpi-val" style="font-size:15px;line-height:1.35">' + esc(skpdLabel) + '</div><div class="kpi-foot"><span>12 Kolom Baku Siap Download Excel</span></div></div>' +
+              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtRp(lap.totalRealisasi) + '</div><div class="kpi-foot"><span>Serapan: ' + persenSerap.toFixed(2).replace('.', ',') + '%</span></div></div>' +
+              '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">SKPD Terpilih</span><span class="kpi-icon amber">' + w.IKON('check', 16) + '</span></div>' +
+              '<div class="kpi-val" style="font-size:14px;line-height:1.35">' + esc(skpdLabel) + '</div><div class="kpi-foot"><span>14 Kolom Baku Siap Download Excel</span></div></div>' +
               '</div>' +
 
               missingBanner +
@@ -6670,7 +7134,7 @@
 
               '<div class="card">' +
               '<div class="card-head">' +
-              '<div><h3 class="card-title">' + w.IKON('report', 17) + ' Laporan Realisasi 12 Kolom (APBD + LRA)</h3>' +
+              '<div><h3 class="card-title">' + w.IKON('report', 17) + ' Laporan Realisasi 14 Kolom (APBD + LRA)</h3>' +
               '<div class="muted">Khusus 1 Sumber Dana (FINAL/Tunggal). Realisasi Multi Sumber otomatis dikecualikan; Realisasi Rp 0 tetap tampil.</div></div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
               '<button type="button" class="btn btn-ok" id="btnExpLapXlsx"' + (items.length === 0 ? ' disabled' : '') + '>' + w.IKON('download', 15) + ' Download Excel (.xlsx)</button>' +
@@ -6679,7 +7143,7 @@
               '<div class="grid-3" style="margin-bottom:10px">' +
               '<div class="field"><label>Filter SKPD (Per SKPD / Semua SKPD)</label><div id="lapSkpdCombo"></div></div>' +
               '<div class="field"><label>Filter Sumber Dana</label><div id="lapSdCombo"></div></div>' +
-              '<div class="field"><label for="lapQ">Cari Program / Kegiatan / Rekening</label>' +
+              '<div class="field"><label for="lapQ">Cari Sub SKPD / Program / Kegiatan / Rekening</label>' +
               '<input id="lapQ" class="input" type="search" value="' + esc(st.q) + '" placeholder="Ketik kode atau nama..." /></div>' +
               '</div>' +
 
@@ -6688,10 +7152,10 @@
               '<span>Hanya tampilkan yang sudah ada Realisasi (sembunyikan Realisasi Rp 0)</span></label>' +
 
               '<div class="table-wrap"><table><thead><tr>' +
-              '<th style="text-align:center">No</th><th>SKPD</th><th>Kode Program</th><th>Nama Program</th><th>Kode Kegiatan</th><th>Nama Kegiatan</th>' +
-              '<th>Kode Sub Kegiatan</th><th>Nama Sub Kegiatan</th><th>Kode Rekening</th><th>Nama Rekening</th><th>Sumber Dana</th><th class="num">Realisasi</th>' +
+              '<th style="text-align:center">No</th><th>Kode Sub SKPD</th><th>Nama Sub SKPD</th><th>Kode Program</th><th>Nama Program</th><th>Kode Kegiatan</th><th>Nama Kegiatan</th>' +
+              '<th>Kode Sub Kegiatan</th><th>Nama Sub Kegiatan</th><th>Kode Rekening</th><th>Nama Rekening</th><th>Sumber Dana</th><th class="num">Pagu</th><th class="num">Realisasi</th>' +
               '</tr></thead><tbody>' +
-              (rowsHtml || '<tr><td colspan="12" class="muted" style="text-align:center;padding:24px">Belum ada data laporan realisasi untuk filter ini.</td></tr>') +
+              (rowsHtml || '<tr><td colspan="14" class="muted" style="text-align:center;padding:24px">Belum ada data laporan realisasi untuk filter ini.</td></tr>') +
               '</tbody></table></div>' +
 
               '<div class="pager"><span class="muted">Menampilkan ' + fmtNum(items.length ? startIdx + 1 : 0) + '–' + fmtNum(Math.min(startIdx + PER_PAGE, items.length)) + ' dari ' + fmtNum(items.length) + ' baris</span>' +
@@ -6766,7 +7230,8 @@
                   var out = items.map(function (r, idx) {
                     return {
                       'No': idx + 1,
-                      'SKPD': r.namaSkpd || '',
+                      'Kode Sub SKPD': r.kodeSubSkpd || r.kodeSkpd || '',
+                      'Nama Sub SKPD': r.namaSubSkpd || r.namaSkpd || '',
                       'Kode Program': r.kodeProgram || '',
                       'Nama Program': r.namaProgram || '',
                       'Kode Kegiatan': r.kodeKegiatan || '',
@@ -6776,13 +7241,14 @@
                       'Kode Rekening': r.kodeRek || '',
                       'Nama Rekening': r.namaRek || '',
                       'Sumber Dana': r.sumberDana || '',
+                      'Pagu': Number(r.pagu) || 0,
                       'Realisasi': Number(r.realisasi) || 0
                     };
                   });
                   var slugSkpd = skpdLabel.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'SEMUA_SKPD';
                   var tgl = new Date().toISOString().slice(0, 10);
                   w.ExcelTool.exportJsonToXlsx(out, 'Laporan_Realisasi', 'Laporan_Realisasi_' + slugSkpd + '_' + tgl + '.xlsx');
-                  showToast('Laporan Realisasi 12 kolom (' + fmtNum(out.length) + ' baris) berhasil diunduh!', 'ok');
+                  showToast('Laporan Realisasi 14 kolom (' + fmtNum(out.length) + ' baris) berhasil diunduh!', 'ok');
                 } catch (e) { showToast('Gagal unduh Excel: ' + e.message, 'err'); }
               };
             });
