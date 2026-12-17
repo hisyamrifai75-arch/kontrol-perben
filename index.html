@@ -20,58 +20,58 @@
   </script>
   <style>
     /* ============================================================================
- * app.css — Dark Midnight Financial Intelligence (Design System dari Referensi)
+ * app.css — Obsidian Emerald Dark Mode + Royal Blue Light Portal (v3.10.0)
  * ============================================================================ */
     :root {
-      --bg-canvas: #090D16;
-      --bg-shell: #0D1322;
-      --bg-card: #131A2C;
-      --bg-elevated: #192238;
-      --bg-hover: #1E2942;
-      --border: #232E4A;
-      --border-strong: #324168;
-      --accent: #6366F1;
-      --accent-hover: #4F46E5;
-      --accent-soft: rgba(99, 102, 241, 0.16);
-      --ok: #22C55E;
-      --ok-soft: rgba(34, 197, 94, 0.14);
+      --bg-canvas: #0B0E14;
+      --bg-shell: #0F131A;
+      --bg-card: #121720;
+      --bg-elevated: #171D28;
+      --bg-hover: #1C2432;
+      --border: #1F2735;
+      --border-strong: #2C374A;
+      --accent: #10B981;
+      --accent-hover: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --ok: #10B981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
       --info: #38BDF8;
       --info-soft: rgba(56, 189, 248, 0.14);
       --warn: #F59E0B;
       --warn-soft: rgba(245, 158, 11, 0.15);
       --danger: #EF4444;
       --danger-soft: rgba(239, 68, 68, 0.15);
-      --text-primary: #F1F5F9;
+      --text-primary: #F3F6FA;
       --text-secondary: #CBD5E1;
-      --text-muted: #7E8DA8;
+      --text-muted: #8492A6;
       --radius-card: 15px;
       --radius-sm: 10px;
-      --c-ok-text: #4ADE80;
+      --c-ok-text: #34D399;
       --c-info-text: #7DD3FC;
-      --c-indigo-text: #A5B4FC;
+      --c-indigo-text: #34D399;
       --c-danger-text: #F87171;
       --c-warn-text: #FBBF24;
-      --bg-table: #0F1627;
-      --bg-thead: #10182B;
-      --bg-row-hover: #172138;
-      --bg-topbar: rgba(13, 19, 34, 0.88);
-      --bg-quick: #131B2F;
-      --bg-drop: rgba(25, 34, 56, 0.55);
-      --bg-sidebar-foot: linear-gradient(155deg, #161F38 0%, #11182C 100%);
-      --svg-track: #1E2942;
-      --svg-grid: #232E4A;
-      --svg-label: #7E8DA8;
-      --svg-ink: #F1F5F9;
-      --sk-a: #131A2C;
-      --sk-b: #1D2742;
-      --row-border: #1C2640;
+      --bg-table: #10151E;
+      --bg-thead: #131924;
+      --bg-row-hover: #171F2C;
+      --bg-topbar: rgba(11, 14, 20, 0.9);
+      --bg-quick: #121720;
+      --bg-drop: rgba(23, 29, 40, 0.65);
+      --bg-sidebar-foot: transparent;
+      --svg-track: #1C2432;
+      --svg-grid: #1F2735;
+      --svg-label: #8492A6;
+      --svg-ink: #F3F6FA;
+      --sk-a: #121720;
+      --sk-b: #1B2330;
+      --row-border: #1A2230;
       --alert-warn-text: #FDE68A;
-      --alert-ok-text: #BBF7D0;
+      --alert-ok-text: #A7F3D0;
       --alert-danger-text: #FECACA;
-      --toast-bg: #1B2540;
-      --toast-ok-bg: #0E2A1C;
+      --toast-bg: #171F2C;
+      --toast-ok-bg: #0B2A1E;
       --toast-err-bg: #2D1116;
-      --shadow: 0 8px 24px rgba(2, 6, 23, 0.36);
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
     }
 
     [data-theme="light"] {
@@ -186,13 +186,13 @@
     }
 
     .sidebar {
-      width: 244px;
+      width: 254px;
       flex-shrink: 0;
       background: var(--bg-shell);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      padding: 18px 14px;
+      padding: 16px 12px 10px;
       position: sticky;
       top: 0;
       height: 100vh;
@@ -203,59 +203,106 @@
     .brand-box {
       display: flex;
       align-items: center;
-      gap: 11px;
-      padding: 4px 8px 18px;
+      gap: 10px;
+      padding: 4px 6px 14px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
+      margin-bottom: 10px;
     }
 
     .brand-logo {
       width: 36px;
       height: 36px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #6366F1 0%, #38BDF8 55%, #22C55E 100%);
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       color: #fff;
       font-weight: 800;
-      font-size: 16px;
-      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.38);
+      font-size: 15px;
+      box-shadow: 0 4px 16px rgba(16, 185, 129, 0.32);
       flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .brand-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #fff;
+      padding: 2px;
+      border-radius: 9px;
     }
 
     .brand-title {
-      font-size: 14.5px;
-      font-weight: 700;
+      font-size: 13.8px;
+      font-weight: 800;
       color: var(--text-primary);
       letter-spacing: -0.01em;
+      line-height: 1.2;
     }
 
     .brand-sub {
-      font-size: 11px;
-      color: var(--text-muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--c-ok-text);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 175px;
+    }
+
+    [data-theme="light"] .brand-sub {
+      color: #475B7D;
     }
 
     .nav-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       flex: 1;
       overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .nav-group-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #5D6B82;
+      padding: 10px 10px 4px;
+      margin-top: 2px;
+    }
+
+    .nav-group-label:first-child {
+      padding-top: 2px;
+      margin-top: 0;
+    }
+
+    [data-theme="light"] .nav-group-label {
+      color: #526585;
     }
 
     .nav-item {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 12px;
+      padding: 8.5px 11px;
       border-radius: 10px;
-      color: var(--text-muted);
+      color: #9CA9BE;
       text-decoration: none;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 500;
-      transition: all 0.2s ease;
+      transition: all 0.18s ease;
       position: relative;
+      border: 1px solid transparent;
+    }
+
+    .nav-item svg {
+      flex-shrink: 0;
+      opacity: 0.85;
     }
 
     .nav-item:hover {
@@ -264,10 +311,28 @@
     }
 
     .nav-item.aktif {
-      background: linear-gradient(90deg, var(--accent) 0%, #4F46E5 100%);
-      color: #ffffff;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.06) 100%);
+      border-color: rgba(16, 185, 129, 0.42);
+      color: #34D399;
       font-weight: 600;
-      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.32);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.12);
+    }
+
+    .nav-item.aktif::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 3px;
+      border-radius: 0 4px 4px 0;
+      background: #10B981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+    }
+
+    .nav-item.aktif svg {
+      color: #34D399;
+      opacity: 1;
     }
 
     .nav-badge {
@@ -275,37 +340,117 @@
       background: var(--warn-soft);
       color: var(--c-warn-text);
       border: 1px solid rgba(245, 158, 11, 0.35);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       padding: 1px 7px;
       border-radius: 999px;
+      flex-shrink: 0;
     }
 
     .nav-item.aktif .nav-badge {
-      background: rgba(255, 255, 255, 0.22);
-      color: #fff;
-      border-color: rgba(255, 255, 255, 0.35);
+      background: rgba(16, 185, 129, 0.22);
+      color: #A7F3D0;
+      border-color: rgba(16, 185, 129, 0.4);
     }
 
+    /* Footer Sidebar Minimalis 1 Baris (v3.10.0) */
     .sidebar-foot {
-      margin-top: 14px;
-      padding: 14px;
-      border-radius: 12px;
-      background: var(--bg-sidebar-foot);
-      border: 1px solid var(--border);
+      margin-top: 8px;
+      padding: 10px 4px 2px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: transparent;
+      border-radius: 0;
+    }
+
+    .sf-user {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .sf-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .sf-meta {
+      min-width: 0;
+      flex: 1;
     }
 
     .sidebar-foot-title {
-      font-size: 12px;
+      font-size: 12.2px;
       font-weight: 700;
       color: var(--text-primary);
-      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
     }
 
     .sidebar-foot-desc {
-      font-size: 11.5px;
+      font-size: 10.5px;
       color: var(--text-muted);
-      margin-bottom: 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .sf-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .sf-ico-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      transition: all 0.16s ease;
+    }
+
+    .sf-ico-btn:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .sf-ico-btn.theme-ico {
+      color: #FBBF24;
+    }
+
+    [data-theme="light"] .sf-ico-btn.theme-ico {
+      color: #0284C7;
+    }
+
+    .sf-ico-btn.logout-ico:hover {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--c-danger-text);
     }
 
     /* Main Column */
@@ -1245,50 +1390,478 @@
 
 
     /* ============================================================================
- * LOGIN GLASSMORPHISM + MOBILE BOTTOM NAV (Standar WebApp Supabase)
+ * LOGIN PORTAL SPLIT-SCREEN (Terang & Gelap) + MOBILE BOTTOM NAV (v3.10.0)
  * ============================================================================ */
     .auth-screen {
       position: fixed;
       inset: 0;
       z-index: 500;
       display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 22px 28px 18px;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(234, 88, 12, 0.16), transparent 40%),
+        radial-gradient(circle at 86% 24%, rgba(249, 115, 22, 0.13), transparent 44%),
+        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.08), transparent 45%),
+        #0B0D12;
+      overflow-y: auto;
+    }
+
+    [data-theme="light"] .auth-screen {
+      background:
+        radial-gradient(circle at 10% 15%, rgba(251, 146, 60, 0.15), transparent 42%),
+        radial-gradient(circle at 88% 20%, rgba(253, 186, 116, 0.22), transparent 45%),
+        radial-gradient(circle at 75% 88%, rgba(191, 219, 254, 0.28), transparent 45%),
+        #F8FAFC;
+    }
+
+    .auth-topbar {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      max-width: 1220px;
+      width: 100%;
+      margin: 0 auto 10px;
+    }
+
+    .auth-theme-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1px solid #2A3140;
+      background: rgba(20, 24, 34, 0.85);
+      color: #F3F6FA;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .auth-theme-pill:hover {
+      border-color: #F97316;
+      transform: translateY(-1px);
+    }
+
+    [data-theme="light"] .auth-theme-pill {
+      background: #FFFFFF;
+      border-color: #E2E8F0;
+      color: #0F172A;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .auth-portal-wrap {
+      width: 100%;
+      max-width: 1140px;
+      margin: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(330px, 415px);
+      gap: 48px;
+      align-items: center;
+      padding: 12px 0 24px;
+    }
+
+    .auth-hero-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .auth-logo-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 26px rgba(249, 115, 22, 0.24);
+      display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
-      background: radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.22), transparent 45%),
-        radial-gradient(circle at 80% 80%, rgba(34, 197, 94, 0.16), transparent 45%),
-        var(--bg-canvas);
-      overflow-y: auto;
+      overflow: hidden;
+      flex-shrink: 0;
+      padding: 6px;
+    }
+
+    .auth-logo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .auth-logo-mono {
+      width: 100%;
+      height: 100%;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #EA580C 0%, #F97316 100%);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-badge-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: rgba(249, 115, 22, 0.15);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      color: #FB923C;
+    }
+
+    [data-theme="light"] .auth-badge-pill {
+      background: #FFF3E8;
+      border-color: #FED7AA;
+      color: #EA580C;
+    }
+
+    .auth-instansi {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #94A3B8;
+      margin-top: 6px;
+      letter-spacing: 0.02em;
+    }
+
+    [data-theme="light"] .auth-instansi {
+      color: #475569;
+    }
+
+    .auth-hero-title {
+      font-size: clamp(28px, 3.6vw, 44px);
+      font-weight: 900;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+      color: #FFFFFF;
+      margin: 0 0 12px;
+    }
+
+    [data-theme="light"] .auth-hero-title {
+      color: #0F172A;
+    }
+
+    .auth-hero-sub {
+      font-size: 16.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #F97316;
+      margin: 0 0 14px;
+    }
+
+    [data-theme="light"] .auth-hero-sub {
+      color: #EA580C;
+    }
+
+    .auth-kode-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 15px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      background: #141923;
+      border: 1px solid #2A3242;
+      color: #E2E8F0;
+      margin-bottom: 18px;
+    }
+
+    [data-theme="light"] .auth-kode-pill {
+      background: #FFFFFF;
+      border-color: #E2E8F0;
+      color: #0F172A;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    .auth-hero-desc {
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: #CBD5E1;
+      max-width: 560px;
+      margin: 0 0 26px;
+    }
+
+    [data-theme="light"] .auth-hero-desc {
+      color: #334155;
+    }
+
+    .auth-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .auth-stat-card {
+      background: rgba(20, 24, 34, 0.85);
+      border: 1px solid #252C3B;
+      border-radius: 14px;
+      padding: 14px 15px;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+
+    .auth-stat-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(249, 115, 22, 0.4);
+    }
+
+    [data-theme="light"] .auth-stat-card {
+      background: rgba(255, 255, 255, 0.92);
+      border-color: #E2E8F0;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.05);
+    }
+
+    .auth-stat-val {
+      font-size: 20px;
+      font-weight: 900;
+      color: #FFFFFF;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    [data-theme="light"] .auth-stat-val {
+      color: #0F172A;
+    }
+
+    .auth-stat-lbl {
+      font-size: 11.5px;
+      color: #8E9BB0;
+      margin-top: 4px;
+    }
+
+    [data-theme="light"] .auth-stat-lbl {
+      color: #64748B;
     }
 
     .auth-card {
       width: 100%;
-      max-width: 430px;
-      background: rgba(19, 26, 44, 0.78);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid var(--border-strong);
-      border-radius: 20px;
-      padding: 28px 26px;
-      box-shadow: 0 24px 64px rgba(2, 6, 23, 0.55);
+      background: #12151C;
+      border: 1px solid #242A36;
+      border-radius: 26px;
+      padding: 34px 30px 28px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
     }
 
     [data-theme="light"] .auth-card {
-      background: rgba(255, 255, 255, 0.84);
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.12);
+      background: #FFFFFF;
+      border: 1px solid #EEF2F7;
+      border-top: none;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.09);
     }
 
-    .auth-head {
+    .auth-card-logo {
+      width: 66px;
+      height: 66px;
+      border-radius: 999px;
+      margin: 0 auto 14px;
+      background: linear-gradient(135deg, #EA580C 0%, #F97316 100%);
+      padding: 7px;
+      box-shadow: 0 8px 26px rgba(249, 115, 22, 0.38);
       display: flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 20px;
+      justify-content: center;
+      overflow: hidden;
     }
 
-    .auth-sub {
+    .auth-card-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #FFFFFF;
+      border-radius: 999px;
+      padding: 4px;
+    }
+
+    .auth-card-logo-txt {
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-card-name {
+      text-align: center;
+      font-size: 19px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: 0.01em;
+      margin: 0 0 4px;
+    }
+
+    [data-theme="light"] .auth-card-name {
+      color: #0F172A;
+    }
+
+    .auth-card-sub {
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #F97316;
+      margin: 0 0 12px;
+    }
+
+    [data-theme="light"] .auth-card-sub {
+      color: #EA580C;
+    }
+
+    .auth-card-hint {
+      text-align: center;
       font-size: 12.5px;
-      color: var(--text-muted);
-      margin: 4px 0 0;
+      line-height: 1.5;
+      color: #8E9BB0;
+      margin: 0 0 22px;
+    }
+
+    [data-theme="light"] .auth-card-hint {
+      color: #64748B;
+    }
+
+    .auth-pill-field {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .auth-pill-ico {
+      position: absolute;
+      left: 16px;
+      color: #64748B;
+      display: inline-flex;
+      pointer-events: none;
+    }
+
+    .auth-pill-input {
+      width: 100%;
+      height: 46px;
+      border-radius: 999px;
+      border: 1px solid #2A3242;
+      background: #0D1016;
+      color: #F8FAFC;
+      padding: 0 44px 0 44px;
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .auth-pill-input:focus {
+      border-color: #F97316;
+      box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.18);
+    }
+
+    [data-theme="light"] .auth-pill-input {
+      background: #E8EEF5;
+      border-color: #DDE5F0;
+      color: #0F172A;
+    }
+
+    [data-theme="light"] .auth-pill-input:focus {
+      background: #FFFFFF;
+      border-color: #EA580C;
+      box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
+    }
+
+    .auth-pill-eye {
+      position: absolute;
+      right: 12px;
+      width: 30px;
+      height: 30px;
+      border: none;
+      background: transparent;
+      color: #64748B;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+    }
+
+    .auth-pill-eye:hover {
+      color: #F97316;
+    }
+
+    .auth-btn-login {
+      width: 100%;
+      height: 46px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #EA580C 0%, #F97316 100%);
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 6px;
+      box-shadow: 0 10px 24px rgba(234, 88, 12, 0.35);
+      transition: transform 0.15s ease, filter 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .auth-btn-login:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .auth-btn-login:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .auth-card-foot {
+      margin-top: 16px;
+      text-align: center;
+    }
+
+    .auth-cfg-link {
+      background: transparent;
+      border: none;
+      color: #8E9BB0;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 8px;
+    }
+
+    .auth-cfg-link:hover {
+      color: #F97316;
+      background: rgba(249, 115, 22, 0.08);
+    }
+
+    .auth-footer {
+      text-align: center;
+      font-size: 12px;
+      color: #64748B;
+      padding-top: 10px;
+    }
+
+    @media (max-width: 960px) {
+      .auth-portal-wrap {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        max-width: 560px;
+      }
+
+      .auth-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     .preview-banner {
@@ -1406,21 +1979,36 @@
     }
 
     [data-theme="light"] .nav-item {
-      color: #4A5B78;
-      border-radius: 11px;
-      font-weight: 500;
+      color: #0F2347;
+      border-radius: 10px;
+      font-weight: 600;
+      border-color: transparent;
+    }
+
+    [data-theme="light"] .nav-item svg {
+      color: #1E3A6E;
+      opacity: 1;
     }
 
     [data-theme="light"] .nav-item:hover {
-      background: #EEF4FF;
-      color: #1557D0;
+      background: #E8F0FE;
+      color: #1246B3;
+    }
+
+    [data-theme="light"] .nav-item:hover svg {
+      color: #1246B3;
     }
 
     [data-theme="light"] .nav-item.aktif {
       background: linear-gradient(90deg, #1246B3 0%, #1D63DC 100%);
+      border-color: transparent;
       color: #FFFFFF;
-      font-weight: 600;
+      font-weight: 700;
       box-shadow: 0 6px 16px rgba(21, 87, 208, 0.28);
+    }
+
+    [data-theme="light"] .nav-item.aktif::before {
+      display: none;
     }
 
     [data-theme="light"] .nav-item.aktif svg {
@@ -1430,6 +2018,7 @@
     [data-theme="light"] .nav-item.aktif .nav-badge {
       background: rgba(255, 255, 255, 0.24) !important;
       color: #FFFFFF !important;
+      border-color: rgba(255, 255, 255, 0.35) !important;
     }
 
     [data-theme="light"] .card,
@@ -1526,15 +2115,6 @@
       background: #F1F5FD;
       color: #1E3A8A;
       border-bottom: 1px solid #DCE6F7;
-    }
-
-    [data-theme="light"] .auth-screen {
-      background: linear-gradient(135deg, #E8F0FE 0%, #F4F7FC 55%, #ECFDF5 100%);
-    }
-
-    [data-theme="light"] .auth-card {
-      border-top: 4px solid #1557D0;
-      box-shadow: 0 18px 45px rgba(15, 45, 107, 0.12);
     }
 
     /* Hero Banner Biru Royal (Khusus Dashboard Mode Terang) */
@@ -1817,25 +2397,27 @@
     <!-- Sidebar Navigasi (Desktop Fixed / Mobile Drawer) -->
     <aside id="sidebar" class="sidebar">
       <div class="brand-box">
-        <div class="brand-logo">PI</div>
-        <div>
-          <div class="brand-title">Perbendaharaan</div>
-          <div class="brand-sub">Supabase Edition v3.0</div>
+        <div class="brand-logo" id="sidebarBrandLogo">PI</div>
+        <div style="min-width:0">
+          <div class="brand-title" id="sidebarBrandTitle">Perbendaharaan</div>
+          <div class="brand-sub" id="sidebarBrandSub">BIDANG PERBENDAHARAAN</div>
         </div>
       </div>
 
       <nav class="nav-list" id="navList"></nav>
 
       <div class="sidebar-foot">
-        <div class="sidebar-foot-title" id="userEmailLabel"
-          style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Petugas</div>
-        <div class="sidebar-foot-desc" id="sidebarStatusDesc">PostgreSQL + RLS aktif</div>
-        <div style="display:flex;flex-direction:column;gap:7px">
-          <button type="button" class="btn btn-outline btn-sm theme-btn" style="width:100%"
-            id="btnThemeSidebar"></button>
-          <button type="button" class="btn btn-outline btn-sm" style="width:100%" id="btnOpenUrlConfig">Koneksi
-            Supabase</button>
-          <button type="button" class="btn btn-danger btn-sm" style="width:100%" id="btnLogout"></button>
+        <div class="sf-user">
+          <div class="sf-avatar" id="sidebarAvatar"></div>
+          <div class="sf-meta">
+            <div class="sidebar-foot-title" id="userEmailLabel" title="Akun Aktif">Petugas</div>
+            <div class="sidebar-foot-desc" id="sidebarStatusDesc">Memuat...</div>
+          </div>
+        </div>
+        <div class="sf-actions">
+          <button type="button" class="sf-ico-btn" id="btnOpenUrlConfig" title="Pengaturan Koneksi Supabase" aria-label="Koneksi Supabase"></button>
+          <button type="button" class="sf-ico-btn theme-ico" id="btnThemeSidebar" title="Ganti Tema Gelap / Terang" aria-label="Ganti Tema"></button>
+          <button type="button" class="sf-ico-btn logout-ico" id="btnLogout" title="Keluar dari Aplikasi" aria-label="Keluar"></button>
         </div>
       </div>
     </aside>
@@ -1867,9 +2449,9 @@
       </header>
 
       <main id="isi" class="content-wrap"></main>
-      <footer class="light-portal-footer" aria-label="Footer Portal">
-        <span><strong>Perbendaharaan Intelligence</strong> — Bidang Perbendaharaan Kab. Mappi TA 2026</span>
-        <span>Kontrol Sumber Dana APBD, Ekstraksi SP2D &amp; Realisasi LRA</span>
+      <footer class="light-portal-footer" id="appPortalFooter" aria-label="Footer Portal">
+        <span id="footerLeftText"><strong>Perbendaharaan Intelligence</strong> — Bidang Perbendaharaan Kab. Mappi TA 2026</span>
+        <span id="footerRightText">©Muhammad Hisyam Rifai</span>
       </footer>
     </div>
 
@@ -1896,7 +2478,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.9.1',
+      APP_VERSION: '3.10.0',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -2630,6 +3212,14 @@
           return sb.rpc('rpc_admin_delete_user', { p_user_id: p.userId }).then(unwrap);
         }
 
+        if (action === 'settings.publicInfo') {
+          return sb.rpc('rpc_public_landing_info').then(unwrap);
+        }
+
+        if (action === 'admin.saveSettings') {
+          return sb.rpc('rpc_admin_save_settings', { p_payload: p || {} }).then(unwrap);
+        }
+
         if (action === 'register.checkExisting') {
           var nomors = Array.from(new Set((p.nomorList || []).map(function (s) { return String(s || '').trim(); }).filter(Boolean)));
           if (!nomors.length) return Promise.resolve({});
@@ -2840,6 +3430,7 @@
         pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="12" y2="11"/>',
         report: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/>',
         users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
         eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
         eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
         copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
@@ -3689,7 +4280,7 @@
       w.aksiBaca(
         'app.boot auth.meProfile apbd.subKegList apbd.rekList apbd.quickSearch apbd.cekRekening ' +
         'apbd.lookupKeys lra.checkSp2dExists lra.list lra.multiList lra.findDuplicates lra.tarikSummary ' +
-        'rekap.list log.list log.nextId laporan.realisasi admin.listUsers register.list register.checkExisting'
+        'rekap.list log.list log.nextId laporan.realisasi admin.listUsers register.list register.checkExisting settings.publicInfo'
       );
 
       var BOOT = null;
@@ -4161,18 +4752,18 @@
       // SHELL: SIDEBAR, SWITCHER TAHAPAN APBD & BOOT
       // ===========================================================================
       var MENU = [
-        { id: 'dashboard', label: 'Dashboard', ico: 'dashboard' },
-        { id: 'cek', label: 'Cek Sumber Dana', ico: 'search' },
-        { id: 'register', label: 'Register SP2D', ico: 'clipboard' },
-        { id: 'sp2d', label: 'Upload SP2D (PDF)', ico: 'pdf' },
-        { id: 'lra', label: 'Data Realisasi (LRA)', ico: 'lra' },
-        { id: 'multi', label: 'Atur Multi Sumber', ico: 'multi', badgeKey: 'multi' },
-        { id: 'tarik', label: 'Tarik Data LRA', ico: 'download' },
-        { id: 'rekap', label: 'Rekap Sisa Dana', ico: 'rekap' },
-        { id: 'apbd', label: 'Data APBD', ico: 'apbd' },
-        { id: 'riwayat', label: 'Riwayat Kontrol', ico: 'log' },
-        { id: 'laporan', label: 'Laporan Realisasi', ico: 'report', adminOnly: true },
-        { id: 'admin', label: 'Pengaturan Admin', ico: 'users', adminOnly: true }
+        { id: 'dashboard', label: 'Dashboard', ico: 'dashboard', grp: 'NAVIGASI UTAMA' },
+        { id: 'cek', label: 'Cek Sumber Dana', ico: 'search', grp: 'NAVIGASI UTAMA' },
+        { id: 'register', label: 'Register SP2D', ico: 'clipboard', grp: 'NAVIGASI UTAMA' },
+        { id: 'sp2d', label: 'Upload SP2D (PDF)', ico: 'pdf', grp: 'NAVIGASI UTAMA' },
+        { id: 'lra', label: 'Data Realisasi (LRA)', ico: 'lra', grp: 'PENGELOLAAN & LAPORAN' },
+        { id: 'multi', label: 'Atur Multi Sumber', ico: 'multi', badgeKey: 'multi', grp: 'PENGELOLAAN & LAPORAN' },
+        { id: 'tarik', label: 'Tarik Data LRA', ico: 'download', grp: 'PENGELOLAAN & LAPORAN' },
+        { id: 'rekap', label: 'Rekap Sisa Dana', ico: 'rekap', grp: 'PENGELOLAAN & LAPORAN' },
+        { id: 'apbd', label: 'Data APBD', ico: 'apbd', grp: 'PENGELOLAAN & LAPORAN' },
+        { id: 'riwayat', label: 'Riwayat Kontrol', ico: 'log', grp: 'PENGELOLAAN & LAPORAN' },
+        { id: 'laporan', label: 'Laporan Realisasi', ico: 'report', adminOnly: true, grp: 'ADMINISTRASI' },
+        { id: 'admin', label: 'Pengaturan Admin', ico: 'users', adminOnly: true, grp: 'ADMINISTRASI' }
       ];
 
       function gambarSidebar() {
@@ -4185,12 +4776,18 @@
           if (isSkpdUser) return m.id === 'dashboard' || m.id === 'cek';
           return !m.adminOnly || isAdm;
         });
+        var lastGrp = '';
         nav.innerHTML = visibleMenu.map(function (m) {
+          var grpHtml = '';
+          if (m.grp && m.grp !== lastGrp) {
+            lastGrp = m.grp;
+            grpHtml = '<div class="nav-group-label">' + esc(m.grp) + '</div>';
+          }
           var badge = (!isSkpdUser && m.badgeKey === 'multi' && multiN > 0)
             ? '<span class="nav-badge">' + fmtNum(multiN) + '</span>'
-            : (m.adminOnly ? '<span class="nav-badge" style="background:var(--accent-soft);color:var(--c-indigo-text)">Admin</span>' : '');
-          return '<a href="#/' + m.id + '" class="nav-item' + (cur === m.id ? ' aktif' : '') + '" data-nav="' + m.id + '">' +
-            w.IKON(m.ico, 17) + '<span>' + esc(m.label) + '</span>' + badge + '</a>';
+            : (m.adminOnly ? '<span class="nav-badge" style="background:var(--accent-soft);color:var(--c-indigo-text);border-color:transparent">Admin</span>' : '');
+          return grpHtml + '<a href="#/' + m.id + '" class="nav-item' + (cur === m.id ? ' aktif' : '') + '" data-nav="' + m.id + '">' +
+            w.IKON(m.ico, 16) + '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.label) + '</span>' + badge + '</a>';
         }).join('');
         var bnav = document.getElementById('bottomNav');
         if (bnav) {
@@ -4227,7 +4824,10 @@
         }
         var desc = document.getElementById('sidebarStatusDesc');
         if (desc && b && b.kpi) {
-          desc.textContent = fmtNum(b.kpi.jumlahRekening) + ' rek APBD | ' + (b.lraFiles ? b.lraFiles.length : 0) + ' file LRA';
+          var profNow = w.API.getProfile && w.API.getProfile();
+          var rTxt = (profNow && profNow.isAdmin) ? 'Admin' : ((profNow && (profNow.isSkpd || profNow.role === 'SKPD')) ? (profNow.namaSkpd || 'SKPD') : 'Pengguna');
+          desc.textContent = rTxt;
+          desc.title = rTxt + ' • ' + fmtNum(b.kpi.jumlahRekening) + ' rek APBD | ' + (b.lraFiles ? b.lraFiles.length : 0) + ' file LRA';
         }
       }
 
@@ -8148,19 +8748,109 @@
       });
 
       // ===========================================================================
-      // HALAMAN 9: PENGATURAN ADMIN (KELOLA USER, ROLE & PASSWORD) — KHUSUS ADMIN
+      // IDENTITAS & TEKS APLIKASI DINAMIS (Dikelola Admin di Pengaturan Admin v3.10.0)
+      // ===========================================================================
+      var BRAND_STORAGE_KEY = 'perbendaharaan_brand_v1';
+      var DEFAULT_BRAND = {
+        badgeTop: 'PERBENDAHARAAN DIGITAL TERPADU',
+        instansiLabel: 'BPKAD — BIDANG PERBENDAHARAAN KABUPATEN MAPPI',
+        judulUtama: 'Sistem Informasi Kontrol Sumber Dana & Realisasi',
+        subJudul: 'BIDANG PERBENDAHARAAN KABUPATEN MAPPI',
+        kodePeriode: 'KABUPATEN MAPPI • TA 2026',
+        deskripsi: 'Platform layanan digital terpadu untuk kontrol Sumber Dana APBD, unggah SP2D PDF & Realisasi LRA, pemetaan Multi Sumber Dana, kontrol Register SP2D, hingga Laporan Realisasi Daerah secara cepat dan akurat.',
+        namaSingkat: 'PERBENDAHARAAN INTELLIGENCE',
+        loginSub: 'Masuk dengan akun Petugas Perbendaharaan, SKPD, atau Admin untuk mengakses sistem kontrol anggaran.',
+        periodeAktif: 'TA 2026',
+        footerText: '©Muhammad Hisyam Rifai',
+        logoUrl: ''
+      };
+      var APP_BRAND = Object.assign({}, DEFAULT_BRAND);
+      var APP_LANDING_STATS = { totalSkpd: 0, totalSumber: 0, totalSp2d: 0, periodeAktif: 'TA 2026' };
+
+      try {
+        var savedBrand = JSON.parse(localStorage.getItem(BRAND_STORAGE_KEY) || 'null');
+        if (savedBrand && typeof savedBrand === 'object') {
+          APP_BRAND = Object.assign({}, DEFAULT_BRAND, savedBrand);
+          APP_LANDING_STATS.periodeAktif = APP_BRAND.periodeAktif || 'TA 2026';
+        }
+      } catch (e) { }
+
+      function simpanBrandLokal(s) {
+        if (!s || typeof s !== 'object') return;
+        APP_BRAND = Object.assign({}, DEFAULT_BRAND, s);
+        APP_LANDING_STATS.periodeAktif = APP_BRAND.periodeAktif || 'TA 2026';
+        try { localStorage.setItem(BRAND_STORAGE_KEY, JSON.stringify(APP_BRAND)); } catch (e) { }
+      }
+
+      function buatInisialBrand(nama) {
+        var words = String(nama || 'PI').trim().split(/[\s\-]+/).filter(Boolean);
+        if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+        return String(words[0] || 'PI').slice(0, 2).toUpperCase();
+      }
+
+      function terapkanBrandUI() {
+        var b = APP_BRAND || DEFAULT_BRAND;
+        var inisial = buatInisialBrand(b.namaSingkat);
+        document.title = (b.namaSingkat || 'Perbendaharaan Intelligence') + ' — ' + (b.judulUtama || 'Kontrol Sumber Dana & Realisasi');
+
+        var sbLogo = document.getElementById('sidebarBrandLogo');
+        if (sbLogo) {
+          sbLogo.innerHTML = b.logoUrl
+            ? ('<img src="' + esc(b.logoUrl) + '" alt="Logo" />')
+            : esc(inisial);
+        }
+        var sbTitle = document.getElementById('sidebarBrandTitle');
+        if (sbTitle) sbTitle.textContent = b.namaSingkat || 'Perbendaharaan';
+        var sbSub = document.getElementById('sidebarBrandSub');
+        if (sbSub) sbSub.textContent = b.subJudul || 'BIDANG PERBENDAHARAAN';
+
+        var fl = document.getElementById('footerLeftText');
+        if (fl) fl.innerHTML = '<strong>' + esc(b.namaSingkat || 'Perbendaharaan Intelligence') + '</strong> — ' + esc(b.instansiLabel || '');
+        var fr = document.getElementById('footerRightText');
+        if (fr) fr.textContent = b.footerText || '';
+      }
+
+      function muatBrandPublik(onDone) {
+        if (w.API.isPreview() || !w.API.isConfigured()) {
+          terapkanBrandUI();
+          if (onDone) onDone();
+          return Promise.resolve();
+        }
+        try {
+          var sb = w.API.getClient();
+          return sb.rpc('rpc_public_landing_info').then(function (res) {
+            if (!res.error && res.data) {
+              if (res.data.settings) simpanBrandLokal(res.data.settings);
+              if (res.data.stats) APP_LANDING_STATS = Object.assign({}, APP_LANDING_STATS, res.data.stats);
+              terapkanBrandUI();
+            }
+            if (onDone) onDone();
+          }, function () {
+            terapkanBrandUI();
+            if (onDone) onDone();
+          });
+        } catch (e) {
+          terapkanBrandUI();
+          if (onDone) onDone();
+          return Promise.resolve();
+        }
+      }
+
+      // ===========================================================================
+      // HALAMAN 9: PENGATURAN ADMIN (MANAJEMEN USER & TEKS IDENTITAS) — KHUSUS ADMIN
       // ===========================================================================
       w.Router.daftar('admin', {
-        judul: 'Pengaturan Admin & Manajemen User',
-        sub: 'Tambah akun pengguna, atur role Admin/Pengguna, lihat/reset password & kontrol status aktif akun',
+        judul: 'Pengaturan Admin & Identitas Aplikasi',
+        sub: 'Kelola akun pengguna/role serta ubah teks deskripsi, judul, logo & footer halaman login dan portal',
         kerangka: 'tabel',
         muat: function () { return [['app.boot', {}]]; },
         render: function (ctx) {
           if (!w.API.isAdmin()) return renderAksesDitolakAdmin(ctx, 'Pengaturan Admin');
-          var st = w.Router.state('admin', { q: '' });
+          var st = w.Router.state('admin', { q: '', tab: 'users' });
           return Promise.all([
             pastikanBoot(),
-            w.Q('admin.listUsers', {})
+            w.Q('admin.listUsers', {}),
+            w.Q('settings.publicInfo', {}).catch(function () { return null; })
           ]).then(function (arr) {
             if (ctx.basi()) return;
             var b = arr[0] || {};
@@ -8168,6 +8858,188 @@
             var skpdByKode = {};
             skpdMaster.forEach(function (s) { skpdByKode[s.kode] = s.nama; });
             var users = Array.isArray(arr[1]) ? arr[1] : [];
+            if (arr[2] && arr[2].settings) {
+              simpanBrandLokal(arr[2].settings);
+              if (arr[2].stats) APP_LANDING_STATS = Object.assign({}, APP_LANDING_STATS, arr[2].stats);
+              terapkanBrandUI();
+            }
+            var brand = APP_BRAND || DEFAULT_BRAND;
+            var activeTab = st.tab === 'brand' ? 'brand' : 'users';
+
+            var tabBarHtml =
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">' +
+              '<button type="button" class="btn ' + (activeTab === 'users' ? 'btn-primary' : 'btn-outline') + '" id="btnAdminTabUsers">' +
+              w.IKON('users', 15) + ' Manajemen User &amp; Role (' + fmtNum(users.length) + ')</button>' +
+              '<button type="button" class="btn ' + (activeTab === 'brand' ? 'btn-primary' : 'btn-outline') + '" id="btnAdminTabBrand">' +
+              w.IKON('edit', 15) + ' Teks &amp; Identitas Aplikasi (Login &amp; Portal)</button>' +
+              '</div>';
+
+            if (activeTab === 'brand') {
+              var inisial = buatInisialBrand(brand.namaSingkat);
+              ctx.el.innerHTML =
+                tabBarHtml +
+                '<div class="card" style="margin-bottom:16px">' +
+                '<div class="card-head"><div><h3 class="card-title">' + w.IKON('edit', 17) + ' Pengaturan Teks, Deskripsi &amp; Logo Aplikasi</h3>' +
+                '<div class="muted">Seluruh tulisan di bawah ini langsung mengatur tampilan <strong>Halaman Login Split-Screen</strong>, <strong>Sidebar</strong>, dan <strong>Footer Aplikasi</strong>.</div></div>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnResetBrandDef">Kembalikan Default</button></div>' +
+                '<form id="formBrandSettings">' +
+                '<div class="grid-2" style="gap:14px;margin-bottom:14px">' +
+                '<div class="field"><label for="brBadgeTop">Badge Atas (Pil Kecil)</label>' +
+                '<input id="brBadgeTop" class="input" type="text" value="' + esc(brand.badgeTop) + '" placeholder="PERBENDAHARAAN DIGITAL TERPADU" /></div>' +
+                '<div class="field"><label for="brInstansi">Label Instansi (Di Samping Logo)</label>' +
+                '<input id="brInstansi" class="input" type="text" value="' + esc(brand.instansiLabel) + '" placeholder="BPKAD — BIDANG PERBENDAHARAAN KABUPATEN MAPPI" /></div>' +
+                '<div class="field"><label for="brJudul">Judul Utama Besar (Halaman Login)</label>' +
+                '<input id="brJudul" class="input" type="text" value="' + esc(brand.judulUtama) + '" placeholder="Sistem Informasi Kontrol Sumber Dana &amp; Realisasi" /></div>' +
+                '<div class="field"><label for="brSub">Subjudul Bidang / Instansi (Aksen Warna)</label>' +
+                '<input id="brSub" class="input" type="text" value="' + esc(brand.subJudul) + '" placeholder="BIDANG PERBENDAHARAAN KABUPATEN MAPPI" /></div>' +
+                '<div class="field"><label for="brKodePeriode">Pil Kode Kabupaten / Tahun Anggaran</label>' +
+                '<input id="brKodePeriode" class="input" type="text" value="' + esc(brand.kodePeriode) + '" placeholder="KABUPATEN MAPPI • TA 2026" /></div>' +
+                '<div class="field"><label for="brPeriodeAktif">Periode Aktif (Kartu Statistik ke-4)</label>' +
+                '<input id="brPeriodeAktif" class="input" type="text" value="' + esc(brand.periodeAktif) + '" placeholder="TA 2026" /></div>' +
+                '<div class="field"><label for="brNamaSingkat">Nama Singkat (Kartu Login &amp; Sidebar)</label>' +
+                '<input id="brNamaSingkat" class="input" type="text" value="' + esc(brand.namaSingkat) + '" placeholder="PERBENDAHARAAN INTELLIGENCE" /></div>' +
+                '<div class="field"><label for="brFooter">Teks Footer / Hak Cipta</label>' +
+                '<input id="brFooter" class="input" type="text" value="' + esc(brand.footerText) + '" placeholder="©Muhammad Hisyam Rifai" /></div>' +
+                '</div>' +
+                '<div class="field" style="margin-bottom:14px"><label for="brDeskripsi">Paragraf Deskripsi Aplikasi (Kolom Kiri Login)</label>' +
+                '<textarea id="brDeskripsi" class="input" rows="3" style="height:auto;padding:10px 12px;resize:vertical">' + esc(brand.deskripsi) + '</textarea></div>' +
+                '<div class="field" style="margin-bottom:14px"><label for="brLoginSub">Teks Panduan Login (Di Bawah Nama Singkat Kartu Login)</label>' +
+                '<textarea id="brLoginSub" class="input" rows="2" style="height:auto;padding:10px 12px;resize:vertical">' + esc(brand.loginSub) + '</textarea></div>' +
+                '<div class="card" style="background:var(--bg-elevated);padding:14px;margin-bottom:16px">' +
+                '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
+                '<div id="brLogoPreview" class="auth-logo-box" style="width:54px;height:54px">' +
+                (brand.logoUrl ? ('<img src="' + esc(brand.logoUrl) + '" alt="Logo" />') : ('<div class="auth-logo-mono">' + esc(inisial) + '</div>')) +
+                '</div>' +
+                '<div style="flex:1;min-width:240px">' +
+                '<div style="font-weight:700;font-size:13px;margin-bottom:6px">Logo Instansi (Opsional — PNG / JPG / URL)</div>' +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+                '<label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0">' + w.IKON('upload', 14) + ' Upload Logo (PNG/JPG)' +
+                '<input id="brLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none" /></label>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnHapusLogo">' + w.IKON('trash', 13) + ' Pakai Monogram Default</button>' +
+                '</div>' +
+                '<input id="brLogoUrl" class="input" type="text" value="' + esc(brand.logoUrl) + '" placeholder="Atau tempel URL logo https://... (kosongkan untuk monogram otomatis)" style="margin-top:8px;font-size:12px" />' +
+                '</div></div></div>' +
+                '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+                '<button type="submit" class="btn btn-primary" id="btnSaveBrand">' + w.IKON('check', 15) + ' Simpan Teks &amp; Identitas</button>' +
+                '<span class="muted" style="font-size:12px">Perubahan tersimpan permanen di Supabase untuk semua perangkat &amp; pengguna.</span>' +
+                '</div></form></div>' +
+                '<div class="card">' +
+                '<div class="card-head"><div><h3 class="card-title">' + w.IKON('eye', 17) + ' Pratinjau Teks Halaman Login</h3>' +
+                '<div class="muted">Simulasi langsung perubahan teks sebelum atau sesudah disimpan.</div></div></div>' +
+                '<div id="brLivePreview" style="padding:18px;border-radius:14px;border:1px solid var(--border);background:var(--bg-elevated)"></div>' +
+                '</div>';
+
+              ctx.nanti(function () {
+                document.getElementById('btnAdminTabUsers').onclick = function () { st.tab = 'users'; w.Router.muatUlang(); };
+                document.getElementById('btnAdminTabBrand').onclick = function () { st.tab = 'brand'; w.Router.muatUlang(); };
+
+                function bacaFormBrand() {
+                  return {
+                    badgeTop: (document.getElementById('brBadgeTop').value || '').trim(),
+                    instansiLabel: (document.getElementById('brInstansi').value || '').trim(),
+                    judulUtama: (document.getElementById('brJudul').value || '').trim(),
+                    subJudul: (document.getElementById('brSub').value || '').trim(),
+                    kodePeriode: (document.getElementById('brKodePeriode').value || '').trim(),
+                    periodeAktif: (document.getElementById('brPeriodeAktif').value || '').trim(),
+                    namaSingkat: (document.getElementById('brNamaSingkat').value || '').trim(),
+                    footerText: (document.getElementById('brFooter').value || '').trim(),
+                    deskripsi: (document.getElementById('brDeskripsi').value || '').trim(),
+                    loginSub: (document.getElementById('brLoginSub').value || '').trim(),
+                    logoUrl: (document.getElementById('brLogoUrl').value || '').trim()
+                  };
+                }
+
+                function renderPreviewBrand() {
+                  var d = bacaFormBrand();
+                  var ini = buatInisialBrand(d.namaSingkat || 'PI');
+                  var lp = document.getElementById('brLogoPreview');
+                  if (lp) {
+                    lp.innerHTML = d.logoUrl
+                      ? ('<img src="' + esc(d.logoUrl) + '" alt="Logo" />')
+                      : ('<div class="auth-logo-mono">' + esc(ini) + '</div>');
+                  }
+                  var box = document.getElementById('brLivePreview');
+                  if (!box) return;
+                  box.innerHTML =
+                    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">' +
+                    '<div class="auth-logo-box" style="width:44px;height:44px">' +
+                    (d.logoUrl ? ('<img src="' + esc(d.logoUrl) + '" alt="Logo" />') : ('<div class="auth-logo-mono" style="font-size:16px">' + esc(ini) + '</div>')) +
+                    '</div><div><span class="auth-badge-pill">' + esc(d.badgeTop || DEFAULT_BRAND.badgeTop) + '</span>' +
+                    '<div class="auth-instansi" style="margin-top:4px">' + esc(d.instansiLabel || DEFAULT_BRAND.instansiLabel) + '</div></div></div>' +
+                    '<div style="font-size:22px;font-weight:900;line-height:1.2;margin-bottom:6px">' + esc(d.judulUtama || DEFAULT_BRAND.judulUtama) + '</div>' +
+                    '<div style="font-size:13px;font-weight:800;color:#F97316;text-transform:uppercase;margin-bottom:8px">' + esc(d.subJudul || DEFAULT_BRAND.subJudul) + '</div>' +
+                    '<div class="auth-kode-pill" style="margin-bottom:10px">' + esc(d.kodePeriode || DEFAULT_BRAND.kodePeriode) + '</div>' +
+                    '<p class="muted" style="font-size:13px;line-height:1.6;margin:0 0 10px">' + esc(d.deskripsi || DEFAULT_BRAND.deskripsi) + '</p>' +
+                    '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--border);font-size:12px" class="muted">' +
+                    '<span>Kartu Login: <strong>' + esc(d.namaSingkat || DEFAULT_BRAND.namaSingkat) + '</strong> • Periode: <strong>' + esc(d.periodeAktif || 'TA 2026') + '</strong></span>' +
+                    '<span>Footer: ' + esc(d.footerText || '') + '</span></div>';
+                }
+
+                renderPreviewBrand();
+                ['brBadgeTop', 'brInstansi', 'brJudul', 'brSub', 'brKodePeriode', 'brPeriodeAktif', 'brNamaSingkat', 'brFooter', 'brDeskripsi', 'brLoginSub', 'brLogoUrl'].forEach(function (id) {
+                  var el = document.getElementById(id);
+                  if (el) el.addEventListener('input', renderPreviewBrand);
+                });
+
+                document.getElementById('brLogoFile').onchange = function (ev) {
+                  var file = ev.target.files && ev.target.files[0];
+                  if (!file) return;
+                  if (file.size > 350 * 1024) {
+                    showToast('Ukuran logo maksimal 350 KB agar muat cepat di halaman login.', 'err');
+                    ev.target.value = '';
+                    return;
+                  }
+                  var reader = new FileReader();
+                  reader.onload = function () {
+                    document.getElementById('brLogoUrl').value = String(reader.result || '');
+                    renderPreviewBrand();
+                    showToast('Logo dimuat. Klik "Simpan Teks & Identitas" untuk menerapkan.', 'ok');
+                  };
+                  reader.readAsDataURL(file);
+                };
+
+                document.getElementById('btnHapusLogo').onclick = function () {
+                  document.getElementById('brLogoUrl').value = '';
+                  renderPreviewBrand();
+                };
+
+                document.getElementById('btnResetBrandDef').onclick = function () {
+                  document.getElementById('brBadgeTop').value = DEFAULT_BRAND.badgeTop;
+                  document.getElementById('brInstansi').value = DEFAULT_BRAND.instansiLabel;
+                  document.getElementById('brJudul').value = DEFAULT_BRAND.judulUtama;
+                  document.getElementById('brSub').value = DEFAULT_BRAND.subJudul;
+                  document.getElementById('brKodePeriode').value = DEFAULT_BRAND.kodePeriode;
+                  document.getElementById('brPeriodeAktif').value = DEFAULT_BRAND.periodeAktif;
+                  document.getElementById('brNamaSingkat').value = DEFAULT_BRAND.namaSingkat;
+                  document.getElementById('brFooter').value = DEFAULT_BRAND.footerText;
+                  document.getElementById('brDeskripsi').value = DEFAULT_BRAND.deskripsi;
+                  document.getElementById('brLoginSub').value = DEFAULT_BRAND.loginSub;
+                  document.getElementById('brLogoUrl').value = '';
+                  renderPreviewBrand();
+                  showToast('Isian dikembalikan ke bawaan. Klik Simpan untuk menerapkan ke database.', '');
+                };
+
+                document.getElementById('formBrandSettings').onsubmit = function (ev) {
+                  ev.preventDefault();
+                  var btn = document.getElementById('btnSaveBrand');
+                  btn.disabled = true;
+                  var payload = bacaFormBrand();
+                  w.T('admin.saveSettings', payload, { sesudah: [['settings.publicInfo', {}]] }).then(function (res) {
+                    btn.disabled = false;
+                    if (res && res.settings) simpanBrandLokal(res.settings);
+                    else simpanBrandLokal(payload);
+                    if (res && res.stats) APP_LANDING_STATS = Object.assign({}, APP_LANDING_STATS, res.stats);
+                    terapkanBrandUI();
+                    showToast('Teks & Identitas Aplikasi berhasil disimpan ke Supabase!', 'ok');
+                  }, function (err) {
+                    btn.disabled = false;
+                    showToast('Gagal menyimpan pengaturan: ' + (err && err.message ? err.message : String(err)), 'err');
+                  });
+                };
+              });
+              return;
+            }
+
             var totAll = users.length;
             var totAdmin = users.filter(function (u) { return u.role === 'ADMIN'; }).length;
             var totUser = users.filter(function (u) { return u.role === 'PENGGUNA'; }).length;
@@ -8221,13 +9093,14 @@
             }).join('');
 
             ctx.el.innerHTML =
+              tabBarHtml +
               '<div class="grid-4" style="margin-bottom:16px">' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Total Akun</span><span class="kpi-icon indigo">' + w.IKON('users', 16) + '</span></div>' +
               '<div class="kpi-val">' + fmtNum(totAll) + ' User</div><div class="kpi-foot"><span>Tersinkron dengan Supabase Auth</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role Admin</span><span class="kpi-icon emerald">' + w.IKON('shield', 16) + '</span></div>' +
-              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtNum(totAdmin) + ' Admin</div><div class="kpi-foot"><span>Akses penuh seluruh 11 menu</span></div></div>' +
+              '<div class="kpi-val" style="color:var(--c-ok-text)">' + fmtNum(totAdmin) + ' Admin</div><div class="kpi-foot"><span>Akses penuh seluruh 12 menu</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role Pengguna</span><span class="kpi-icon sky">' + w.IKON('users', 16) + '</span></div>' +
-              '<div class="kpi-val">' + fmtNum(totUser) + ' Pengguna</div><div class="kpi-foot"><span>Akses 9 menu operasional</span></div></div>' +
+              '<div class="kpi-val">' + fmtNum(totUser) + ' Pengguna</div><div class="kpi-foot"><span>Akses 10 menu operasional</span></div></div>' +
               '<div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Role SKPD</span><span class="kpi-icon amber">' + w.IKON('apbd', 16) + '</span></div>' +
               '<div class="kpi-val">' + fmtNum(totSkpd) + ' Akun SKPD</div><div class="kpi-foot"><span>Khusus Dashboard &amp; Cek SKPD sendiri</span></div></div>' +
               '</div>' +
@@ -8243,9 +9116,9 @@
               '<div style="display:flex;gap:6px"><input id="inpNewPass" class="input mono" type="text" required minlength="6" placeholder="Ketik / klik Acak..." />' +
               '<button type="button" class="btn btn-outline btn-sm" id="btnGenPass" title="Buat Password Acak">Acak</button></div></div>' +
               '<div class="field"><label for="selNewRole">Role Akses</label><select id="selNewRole" class="input">' +
-              '<option value="PENGGUNA">PENGGUNA (9 Menu Operasional)</option>' +
+              '<option value="PENGGUNA">PENGGUNA (10 Menu Operasional)</option>' +
               '<option value="SKPD">SKPD (Khusus Dashboard &amp; Cek SKPD Sendiri)</option>' +
-              '<option value="ADMIN">ADMIN (Akses Penuh 11 Menu)</option>' +
+              '<option value="ADMIN">ADMIN (Akses Penuh 12 Menu)</option>' +
               '</select></div>' +
               '</div>' +
               '<div id="wrapNewSkpd" class="field hidden" style="margin-bottom:12px;max-width:520px">' +
@@ -8266,6 +9139,8 @@
               '</tbody></table></div></div>';
 
             ctx.nanti(function () {
+              document.getElementById('btnAdminTabUsers').onclick = function () { st.tab = 'users'; w.Router.muatUlang(); };
+              document.getElementById('btnAdminTabBrand').onclick = function () { st.tab = 'brand'; w.Router.muatUlang(); };
               var cbNewSkpd = buatCombobox(document.getElementById('newSkpdCombo'), {
                 items: skpdMaster.map(function (s) { return { value: s.kode, label: s.nama, sub: s.kode }; }),
                 value: '',
@@ -8470,14 +9345,17 @@
 
 
       // ===========================================================================
-      // AUTENTIKASI SUPABASE (Email & Password + RLS Authenticated Only)
+      // AUTENTIKASI SUPABASE (Halaman Login Portal Split-Screen v3.10.0)
       // ===========================================================================
-      function tampilkanLayarLogin(pesanErr) {
+      function tampilkanLayarLogin(pesanErr, skipFetch) {
         var scr = document.getElementById('authScreen');
         var shell = document.getElementById('appShell');
         if (shell) shell.classList.add('hidden');
         scr.classList.remove('hidden');
 
+        var b = APP_BRAND || DEFAULT_BRAND;
+        var st = APP_LANDING_STATS || { totalSkpd: 0, totalSumber: 0, totalSp2d: 0, periodeAktif: b.periodeAktif || 'TA 2026' };
+        var ini = buatInisialBrand(b.namaSingkat);
         var configured = w.API.isConfigured();
         var isPrev = w.API.isPreview();
         var quickPrevHtml = isPrev
@@ -8485,32 +9363,70 @@
           : '';
 
         var cfgAlert = !configured
-          ? '<div class="alert-box warn" style="margin-bottom:14px;font-size:12.5px"><div><strong>Koneksi Supabase belum diisi.</strong> Klik tombol <em>Atur Koneksi Supabase</em> di bawah atau isi <code>SUPABASE_URL</code> &amp; <code>SUPABASE_ANON_KEY</code> di file <code>index.html</code>.</div></div>'
+          ? '<div class="alert-box warn" style="margin-bottom:14px;font-size:12px"><div><strong>Koneksi Supabase belum diisi.</strong> Klik <em>Atur Koneksi Supabase</em> di bawah.</div></div>'
           : '';
 
         var errHtml = pesanErr
-          ? '<div class="alert-box danger" style="margin-bottom:14px;font-size:12.5px">' + esc(pesanErr) + '</div>'
+          ? '<div class="alert-box danger" style="margin-bottom:14px;font-size:12px">' + esc(pesanErr) + '</div>'
           : '';
 
+        var logoHeroHtml = b.logoUrl
+          ? ('<img src="' + esc(b.logoUrl) + '" alt="Logo" />')
+          : ('<div class="auth-logo-mono">' + esc(ini) + '</div>');
+
+        var logoCardHtml = b.logoUrl
+          ? ('<img src="' + esc(b.logoUrl) + '" alt="Logo" />')
+          : ('<span class="auth-card-logo-txt">' + esc(ini) + '</span>');
+
         scr.innerHTML =
+          '<div class="auth-topbar">' +
+          '<button type="button" class="auth-theme-pill" id="btnAuthTheme"></button>' +
+          '</div>' +
+
+          '<div class="auth-portal-wrap">' +
+          '<div class="auth-hero">' +
+          '<div class="auth-hero-top">' +
+          '<div class="auth-logo-box">' + logoHeroHtml + '</div>' +
+          '<div>' +
+          '<span class="auth-badge-pill">' + esc(b.badgeTop || DEFAULT_BRAND.badgeTop) + '</span>' +
+          '<div class="auth-instansi">' + esc(b.instansiLabel || DEFAULT_BRAND.instansiLabel) + '</div>' +
+          '</div></div>' +
+          '<h1 class="auth-hero-title">' + esc(b.judulUtama || DEFAULT_BRAND.judulUtama) + '</h1>' +
+          '<div class="auth-hero-sub">' + esc(b.subJudul || DEFAULT_BRAND.subJudul) + '</div>' +
+          '<div class="auth-kode-pill">' + esc(b.kodePeriode || DEFAULT_BRAND.kodePeriode) + '</div>' +
+          '<p class="auth-hero-desc">' + esc(b.deskripsi || DEFAULT_BRAND.deskripsi) + '</p>' +
+          '<div class="auth-stat-grid">' +
+          '<div class="auth-stat-card"><div class="auth-stat-val" id="authStatSkpd">' + fmtNum(st.totalSkpd || 0) + '</div><div class="auth-stat-lbl">Total SKPD</div></div>' +
+          '<div class="auth-stat-card"><div class="auth-stat-val" id="authStatSumber">' + fmtNum(st.totalSumber || 0) + '</div><div class="auth-stat-lbl">Sumber Dana</div></div>' +
+          '<div class="auth-stat-card"><div class="auth-stat-val" id="authStatSp2d">' + fmtNum(st.totalSp2d || 0) + '</div><div class="auth-stat-lbl">SP2D Tercatat</div></div>' +
+          '<div class="auth-stat-card"><div class="auth-stat-val" id="authStatPeriode">' + esc(b.periodeAktif || st.periodeAktif || 'TA 2026') + '</div><div class="auth-stat-lbl">Periode Aktif</div></div>' +
+          '</div></div>' +
+
           '<div class="auth-card">' +
-          '<div class="auth-head">' +
-          '<div class="brand-logo" style="width:42px;height:42px;font-size:18px">PI</div>' +
-          '<div><div style="font-size:17px;font-weight:800">Perbendaharaan Intelligence</div>' +
-          '<p class="auth-sub">Login Petugas Bidang Perbendaharaan (Supabase Auth)</p></div></div>' +
+          '<div class="auth-card-logo">' + logoCardHtml + '</div>' +
+          '<h2 class="auth-card-name">' + esc(b.namaSingkat || DEFAULT_BRAND.namaSingkat) + '</h2>' +
+          '<div class="auth-card-sub">' + esc(b.subJudul || DEFAULT_BRAND.subJudul) + '</div>' +
+          '<p class="auth-card-hint">' + esc(b.loginSub || DEFAULT_BRAND.loginSub) + '</p>' +
           cfgAlert + errHtml +
           '<form id="formLoginSb">' +
-          '<div class="field" style="margin-bottom:12px"><label for="loginEmail">Email Petugas</label>' +
-          '<input id="loginEmail" class="input" type="email" required autocomplete="email" placeholder="nama@instansi.go.id" /></div>' +
-          '<div class="field" style="margin-bottom:16px"><label for="loginPass">Kata Sandi</label>' +
-          '<input id="loginPass" class="input" type="password" required autocomplete="current-password" placeholder="Masukkan kata sandi..." /></div>' +
-          '<button type="submit" class="btn btn-primary" style="width:100%;padding:11px" id="btnSubmitLogin">' + w.IKON('lock', 16) + ' Masuk ke Sistem</button>' +
+          '<div class="auth-pill-field">' +
+          '<span class="auth-pill-ico">' + w.IKON('user', 17) + '</span>' +
+          '<input id="loginEmail" class="auth-pill-input" type="email" required autocomplete="email" placeholder="email petugas" />' +
+          '</div>' +
+          '<div class="auth-pill-field">' +
+          '<span class="auth-pill-ico">' + w.IKON('lock', 17) + '</span>' +
+          '<input id="loginPass" class="auth-pill-input" type="password" required autocomplete="current-password" placeholder="password" />' +
+          '<button type="button" class="auth-pill-eye" id="btnToggleLoginPass" title="Lihat / Sembunyikan Password" aria-label="Lihat Password">' + w.IKON('eye', 17) + '</button>' +
+          '</div>' +
+          '<button type="submit" class="auth-btn-login" id="btnSubmitLogin">Login</button>' +
           '</form>' +
           quickPrevHtml +
-          '<div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-          '<button type="button" class="btn btn-outline btn-sm" id="btnAuthCfg">' + w.IKON('settings', 14) + ' Atur Koneksi Supabase</button>' +
-          '<button type="button" class="btn btn-outline btn-sm theme-btn" id="btnAuthTheme"></button>' +
-          '</div></div>';
+          '<div class="auth-card-foot">' +
+          '<button type="button" class="auth-cfg-link" id="btnAuthCfg">' + w.IKON('settings', 13) + ' Atur Koneksi Supabase</button>' +
+          '</div></div>' +
+          '</div>' +
+
+          '<div class="auth-footer">' + esc(b.footerText || DEFAULT_BRAND.footerText) + '</div>';
 
         document.getElementById('btnAuthCfg').onclick = openUrlModal;
         var bt = document.getElementById('btnAuthTheme');
@@ -8520,6 +9436,16 @@
         };
         syncAuthTheme();
         bt.onclick = function () { toggleTema(); syncAuthTheme(); };
+
+        var btnEye = document.getElementById('btnToggleLoginPass');
+        var inpPass = document.getElementById('loginPass');
+        if (btnEye && inpPass) {
+          btnEye.onclick = function () {
+            var show = inpPass.type === 'password';
+            inpPass.type = show ? 'text' : 'password';
+            btnEye.innerHTML = w.IKON(show ? 'eyeOff' : 'eye', 17);
+          };
+        }
 
         if (isPrev) {
           var bq = document.getElementById('btnQuickPreviewLogin');
@@ -8543,19 +9469,42 @@
             sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
               btn.disabled = false;
               if (res.error) {
-                tampilkanLayarLogin('Login gagal: ' + res.error.message);
+                tampilkanLayarLogin('Login gagal: ' + res.error.message, true);
                 return;
               }
               masukSetelahAuth(res.data && res.data.user);
             }, function (err) {
               btn.disabled = false;
-              tampilkanLayarLogin('Koneksi gagal: ' + (err && err.message ? err.message : String(err)));
+              tampilkanLayarLogin('Koneksi gagal: ' + (err && err.message ? err.message : String(err)), true);
             });
           } catch (e) {
             btn.disabled = false;
-            tampilkanLayarLogin(e.message);
+            tampilkanLayarLogin(e.message, true);
           }
         };
+
+        // Muat teks & statistik terbaru dari Supabase di latar belakang (tanpa menghapus input user)
+        if (!skipFetch && configured && !isPrev) {
+          muatBrandPublik(function () {
+            var scrNow = document.getElementById('authScreen');
+            if (!scrNow || scrNow.classList.contains('hidden')) return;
+            var em = document.getElementById('loginEmail');
+            var pw = document.getElementById('loginPass');
+            var typed = (em && em.value) || (pw && pw.value);
+            if (!typed) {
+              tampilkanLayarLogin(pesanErr, true);
+            } else {
+              var s1 = document.getElementById('authStatSkpd');
+              var s2 = document.getElementById('authStatSumber');
+              var s3 = document.getElementById('authStatSp2d');
+              var s4 = document.getElementById('authStatPeriode');
+              if (s1) s1.textContent = fmtNum(APP_LANDING_STATS.totalSkpd || 0);
+              if (s2) s2.textContent = fmtNum(APP_LANDING_STATS.totalSumber || 0);
+              if (s3) s3.textContent = fmtNum(APP_LANDING_STATS.totalSp2d || 0);
+              if (s4) s4.textContent = APP_BRAND.periodeAktif || APP_LANDING_STATS.periodeAktif || 'TA 2026';
+            }
+          });
+        }
       }
 
       function masukSetelahAuth(user) {
@@ -8587,17 +9536,19 @@
           if (scr) { scr.classList.add('hidden'); scr.innerHTML = ''; }
           if (shell) shell.classList.remove('hidden');
           var uEl = document.getElementById('userEmailLabel');
+          var dEl = document.getElementById('sidebarStatusDesc');
           if (uEl) {
-            var rBadge = prof.isAdmin
-              ? ' <span class="badge b-ok" style="font-size:10px;padding:2px 6px">ADMIN</span>'
-              : (prof.isSkpd || prof.role === 'SKPD'
-                ? ' <span class="badge b-warn" style="font-size:10px;padding:2px 6px">SKPD</span>'
-                : ' <span class="badge" style="font-size:10px;padding:2px 6px">PENGGUNA</span>');
-            var skpdSub = ((prof.isSkpd || prof.role === 'SKPD') && prof.namaSkpd)
-              ? ('<div style="font-size:10.5px;font-weight:600;color:var(--c-indigo-text);margin-top:2px">' + esc(prof.namaSkpd) + '</div>')
-              : '';
-            uEl.innerHTML = esc(emailTxt) + rBadge + skpdSub;
+            var displayName = (prof.nama && String(prof.nama).trim()) ? prof.nama : emailTxt.split('@')[0];
+            uEl.textContent = displayName;
+            uEl.title = emailTxt + ' (' + (prof.role || 'PENGGUNA') + ')';
           }
+          if (dEl) {
+            var roleLbl = prof.isAdmin ? 'Admin' : ((prof.isSkpd || prof.role === 'SKPD') ? (prof.namaSkpd || 'SKPD') : 'Pengguna');
+            dEl.textContent = roleLbl;
+            dEl.title = emailTxt;
+          }
+          terapkanBrandUI();
+          muatBrandPublik();
           gambarSidebar();
           muatBootDanTampil(true);
         };
@@ -8719,7 +9670,8 @@
           topBtn.title = isLight ? 'Beralih ke Tema Gelap' : 'Beralih ke Tema Terang';
         }
         if (sideBtn) {
-          sideBtn.innerHTML = w.IKON(isLight ? 'moon' : 'sun', 15) + '<span>' + (isLight ? 'Mode Gelap' : 'Mode Terang') + '</span>';
+          sideBtn.innerHTML = w.IKON(isLight ? 'moon' : 'sun', 16);
+          sideBtn.title = isLight ? 'Beralih ke Mode Gelap' : 'Beralih ke Mode Terang';
         }
       }
       function toggleTema() {
@@ -8750,7 +9702,11 @@
           sb.classList.remove('terbuka'); ov.classList.remove('terbuka');
         };
 
-        document.getElementById('btnOpenUrlConfig').onclick = openUrlModal;
+        var av = document.getElementById('sidebarAvatar');
+        if (av) av.innerHTML = w.IKON('user', 16);
+        var bCfg = document.getElementById('btnOpenUrlConfig');
+        if (bCfg) { bCfg.innerHTML = w.IKON('settings', 15); bCfg.onclick = openUrlModal; }
+        terapkanBrandUI();
 
         document.getElementById('btnRefreshAll').onclick = function () {
           var btn = this; btn.disabled = true;
@@ -8779,7 +9735,7 @@
         };
 
         var bLogout = document.getElementById('btnLogout');
-        if (bLogout) { bLogout.innerHTML = w.IKON('logout', 15) + '<span>Keluar</span>'; bLogout.onclick = logoutSupabase; }
+        if (bLogout) { bLogout.innerHTML = w.IKON('logout', 16); bLogout.onclick = logoutSupabase; }
         gambarSidebar();
         cekSesiAuth();
       });
