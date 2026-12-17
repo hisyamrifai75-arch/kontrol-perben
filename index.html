@@ -1896,7 +1896,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.9.0',
+      APP_VERSION: '3.9.1',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -4963,6 +4963,136 @@
         return '';
       }
 
+      // Lapis 1: Normalisasi ketat huruf kecil, variasi tanda hubung, spasi ganda & spasi di sekitar tanda baca
+      function sp2dNormSumberKey(str) {
+        return String(str || '')
+          .toLowerCase()
+          .replace(/[\u2012\u2013\u2014\u2015\u2212]/g, '-')
+          .replace(/\s+/g, ' ')
+          .replace(/\s*([-\/,()])\s*/g, '$1')
+          .trim();
+      }
+
+      // Ekspansi singkatan resmi (hanya untuk perhitungan skor kemiripan Lapis 2)
+      function sp2dExpandSumber(str) {
+        var s = String(str || '')
+          .toLowerCase()
+          .replace(/[\u2012\u2013\u2014\u2015\u2212]/g, ' ')
+          .replace(/\botsus\b/g, 'dana otonomi khusus')
+          .replace(/\bdana\s+dana\b/g, 'dana')
+          .replace(/[^a-z0-9%,.\s]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return s;
+      }
+
+      // Pagar Pengaman Mutlak Lapis 2: angka/persen, status Sisa, Non Fisik, dan token kode/bidang kritis
+      var SP2D_GUARD_TOKENS = {
+        sisa: 1, non: 1, fisik: 1,
+        dau: 1, dak: 1, dbh: 1, dti: 1, pad: 1, blud: 1,
+        tkg: 1, tpg: 1, tamsil: 1,
+        bos: 1, bop: 1, bosp: 1, bok: 1, bokb: 1, bokkb: 1, kb: 1,
+        afirmasi: 1, kinerja: 1, reguler: 1, penugasan: 1,
+        paud: 1, kesetaraan: 1, puskesmas: 1, dinas: 1,
+        pendidikan: 1, kesehatan: 1, infrastruktur: 1, perhubungan: 1,
+        listrik: 1, sanitasi: 1, telekomunikasi: 1, kebudayaan: 1,
+        olahraga: 1, kepemudaan: 1, pertanahan: 1, sosial: 1,
+        pemberdayaan: 1, ekonomi: 1, administrasi: 1, kelurahan: 1,
+        pekerjaan: 1, pertanian: 1, keluarga: 1, sawit: 1,
+        kehutanan: 1, reboisasi: 1, rokok: 1, irigasi: 1, minum: 1, jalan: 1,
+        hotel: 1, hiburan: 1, restoran: 1, mineral: 1, pkb: 1, bbnkb: 1, bphtb: 1,
+        jkn: 1, fktp: 1, dividen: 1, giro: 1, desa: 1,
+        umum: 1, usaha: 1
+      };
+
+      function sp2dExtractNums(str) {
+        var m = String(str || '').toLowerCase().match(/\d+(?:[.,]\d+)?%?/g) || [];
+        return m.map(function (x) { return x.replace(/\./g, ','); }).sort().join('|');
+      }
+
+      function sp2dExtractGuardSet(str) {
+        var exp = sp2dExpandSumber(str);
+        var words = exp.replace(/[%,.]/g, ' ').split(/\s+/);
+        var seen = {};
+        var list = [];
+        for (var i = 0; i < words.length; i++) {
+          var w0 = words[i];
+          if (w0 && SP2D_GUARD_TOKENS[w0] && !seen[w0]) {
+            seen[w0] = 1;
+            list.push(w0);
+          }
+        }
+        return list.sort().join('|');
+      }
+
+      function sp2dDiceSim(a, b) {
+        var sa = String(a || '').replace(/\s+/g, '');
+        var sb = String(b || '').replace(/\s+/g, '');
+        if (!sa || !sb) return 0;
+        if (sa === sb) return 1;
+        if (sa.length < 2 || sb.length < 2) return 0;
+        var map = {};
+        var i, bg;
+        for (i = 0; i < sa.length - 1; i++) {
+          bg = sa.slice(i, i + 2);
+          map[bg] = (map[bg] || 0) + 1;
+        }
+        var hit = 0;
+        for (i = 0; i < sb.length - 1; i++) {
+          bg = sb.slice(i, i + 2);
+          if (map[bg] > 0) {
+            hit++;
+            map[bg]--;
+          }
+        }
+        return (2 * hit) / ((sa.length - 1) + (sb.length - 1));
+      }
+
+      function sp2dTokenSim(a, b) {
+        var wa = String(a || '').split(/\s+/).filter(Boolean);
+        var wb = String(b || '').split(/\s+/).filter(Boolean);
+        if (!wa.length || !wb.length) return 0;
+        var setA = {}, setB = {}, ka = 0, kb = 0, inter = 0, k;
+        wa.forEach(function (x) { if (!setA[x]) { setA[x] = 1; ka++; } });
+        wb.forEach(function (x) { if (!setB[x]) { setB[x] = 1; kb++; } });
+        for (k in setA) { if (setB[k]) inter++; }
+        return (2 * inter) / (ka + kb);
+      }
+
+      // Lapis 2: Pencocokan kemiripan berpelindung >= 75% terhadap kandidat APBD rekening
+      function sp2dMatchSumberGuarded(sPdf, kandidatList, minScore) {
+        var threshold = typeof minScore === 'number' ? minScore : 0.75;
+        if (!sPdf || !kandidatList || !kandidatList.length) return null;
+
+        var pdfNums = sp2dExtractNums(sPdf);
+        var pdfGuards = sp2dExtractGuardSet(sPdf);
+        var pdfExp = sp2dExpandSumber(sPdf);
+
+        var scored = [];
+        for (var i = 0; i < kandidatList.length; i++) {
+          var cand = String(kandidatList[i] || '').trim();
+          if (!cand) continue;
+          // Pagar Pengaman #1: angka/persentase wajib sama persis (1% != 1,25%)
+          if (sp2dExtractNums(cand) !== pdfNums) continue;
+          // Pagar Pengaman #2 & #3: status Sisa, Non Fisik, dan token kode/bidang kritis wajib sama
+          if (sp2dExtractGuardSet(cand) !== pdfGuards) continue;
+
+          var candExp = sp2dExpandSumber(cand);
+          var sim = Math.max(sp2dDiceSim(pdfExp, candExp), sp2dTokenSim(pdfExp, candExp));
+          if (sim >= threshold) {
+            scored.push({ cand: cand, score: sim });
+          }
+        }
+        if (!scored.length) return null;
+        scored.sort(function (x, y) { return y.score - x.score; });
+        // Anti-ambigu jika ada >1 kandidat APBD lolos pagar: selisih juara #1 vs #2 minimal 8%
+        if (scored.length > 1 && (scored[0].score - scored[1].score) < 0.08) return null;
+        return {
+          matched: scored[0].cand,
+          pct: Math.round(scored[0].score * 100)
+        };
+      }
+
       function sp2dCleanSumberNama(raw, extraSumberList) {
         var s = String(raw || '').replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
         s = s.replace(/\s*(?:RP\.?|IDR)\s*[0-9].*$/i, '').trim();
@@ -4978,10 +5108,11 @@
             var cand = String(extraSumberList[i] || '').trim();
             if (cand && cand.toLowerCase() === low) return cand;
           }
-          var norm = low.replace(/\s+/g, ' ');
+          // Lapis 1: cocokkan dengan normalisasi spasi & tanda baca (mis. "Dinas- BOK" -> "Dinas-BOK")
+          var normKey = sp2dNormSumberKey(s);
           for (var j = 0; j < extraSumberList.length; j++) {
             var cand2 = String(extraSumberList[j] || '').trim();
-            if (cand2 && cand2.toLowerCase().replace(/\s+/g, ' ') === norm) return cand2;
+            if (cand2 && sp2dNormSumberKey(cand2) === normKey) return cand2;
           }
         }
         return s;
@@ -5104,12 +5235,21 @@
               detail: 'Di SP2D: ' + sPdf + ' | Rekening tidak ditemukan di APBD Aktif'
             };
           }
+          // Lapis 1: Cocok persis atau beda spasi/tanda baca (mis. "Dinas- BOK" vs "Dinas-BOK")
           var lowPdf = sPdf.toLowerCase();
+          var normPdf = sp2dNormSumberKey(sPdf);
           var matched = '';
+          var matchedNorm = false;
           for (var i = 0; i < kand.length; i++) {
-            if (String(kand[i]).trim().toLowerCase() === lowPdf) {
-              matched = String(kand[i]).trim();
+            var cItem = String(kand[i] || '').trim();
+            if (!cItem) continue;
+            if (cItem.toLowerCase() === lowPdf) {
+              matched = cItem;
               break;
+            }
+            if (!matched && sp2dNormSumberKey(cItem) === normPdf) {
+              matched = cItem;
+              matchedNorm = true;
             }
           }
           if (matched) {
@@ -5118,11 +5258,29 @@
               isWarning: false,
               sumberTampil: matched,
               sumberPdf: matched,
+              sumberPdfAsli: matchedNorm ? sPdf : '',
               kandidatApbd: kand,
               label: 'Cocok SP2D + APBD',
-              detail: 'Terverifikasi cocok dengan APBD Aktif'
+              detail: matchedNorm ? ('Normalisasi spasi/tanda baca → APBD Aktif (PDF: ' + sPdf + ')') : 'Terverifikasi cocok dengan APBD Aktif'
             };
           }
+
+          // Lapis 2: Pencocokan kemiripan berpelindung (>= 75% + 3 Pagar Pengaman Mutlak)
+          var guarded = sp2dMatchSumberGuarded(sPdf, kand, 0.75);
+          if (guarded && guarded.matched) {
+            return {
+              code: 'COCOK_MIRIP_APBD',
+              isWarning: false,
+              sumberTampil: guarded.matched,
+              sumberPdf: guarded.matched,
+              sumberPdfAsli: sPdf,
+              simPct: guarded.pct,
+              kandidatApbd: kand,
+              label: 'Cocok (Mirip ' + guarded.pct + '% → APBD)',
+              detail: 'Lolos pagar pengaman & mirip ' + guarded.pct + '% dengan APBD Aktif (PDF: ' + sPdf + ')'
+            };
+          }
+
           return {
             code: 'WARN_BEDA_APBD',
             isWarning: true,
@@ -5222,6 +5380,8 @@
         pdfText: sp2dPdfText,
         parseSP2D: sp2dParse,
         cleanSumberNama: sp2dCleanSumberNama,
+        normSumberKey: sp2dNormSumberKey,
+        matchSumberGuarded: sp2dMatchSumberGuarded,
         extractSumberChunk: sp2dExtractSumberChunk,
         evalSumberApbd: sp2dEvalSumberApbd,
         getTanggalSP2D: sp2dGetTanggal,
@@ -6031,7 +6191,7 @@
                         ? '<span class="badge warn" title="' + esc(it.ketElim) + '">ELIMINASI (SUDAH DI LRA)</span>'
                         : '<span class="badge warn" title="' + esc(it.ketElim) + '">ELIMINASI (GANDA BATCH)</span>');
 
-                    var sdBadgeCls = sd.code === 'COCOK_SP2D_APBD' ? 'ok'
+                    var sdBadgeCls = (sd.code === 'COCOK_SP2D_APBD' || sd.code === 'COCOK_MIRIP_APBD') ? 'ok'
                       : (sd.code === 'AUTO_APBD' ? 'info'
                         : (sd.code === 'MULTI_APBD' ? 'warn'
                           : (sd.isWarning ? 'err' : '')));
@@ -6041,7 +6201,9 @@
                       (sd.isWarning
                         ? ('<div style="font-size:11px;color:var(--c-err-text);margin-top:2px">' +
                           (sd.kandidatApbd.length ? ('APBD: ' + esc(sd.kandidatApbd.join(', '))) : 'Rekening tidak ada di APBD Aktif') + '</div>')
-                        : '');
+                        : (sd.sumberPdfAsli
+                          ? ('<div style="font-size:11px;color:var(--text-muted);margin-top:2px" title="Teks asli pada PDF SP2D">PDF: ' + esc(sd.sumberPdfAsli) + '</div>')
+                          : ''));
 
                     return '<tr style="' + (it.statusSp2d !== 'BARU' ? 'opacity:0.55' : (sd.isWarning ? 'background:rgba(239,68,68,0.06)' : '')) + '">' +
                       '<td class="mono">' + it.idx + '</td>' +
