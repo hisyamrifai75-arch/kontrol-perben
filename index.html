@@ -2478,7 +2478,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.10.2',
+      APP_VERSION: '3.10.3',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -5530,28 +5530,76 @@
         return '';
       }
 
-      function sp2dGetKodeSKPD(namaSKPD, extraSkpdList) {
+      function sp2dKodeFromNomor(nomorSp2d) {
+        var m = String(nomorSp2d || '').match(/\/(?:LS|GU|TU|UP)\/(\d+(?:\.\d+){5,7})\//i);
+        return m ? m[1].trim() : '';
+      }
+
+      function sp2dNormKodeToApbd(kode, extraSkpdList) {
+        var k = String(kode || '').trim();
+        if (!k) return '';
+        if (extraSkpdList && extraSkpdList.length) {
+          var kodeSet = {};
+          for (var i = 0; i < extraSkpdList.length; i++) {
+            var ek = String(extraSkpdList[i].kode || '').trim();
+            if (ek) kodeSet[ek] = true;
+          }
+          if (kodeSet[k]) return k;
+          var induk = k.replace(/\.\d{4}$/, '.0000');
+          if (induk !== k && kodeSet[induk]) return induk;
+        }
+        return k;
+      }
+
+      function sp2dGetKodeSKPD(namaSKPD, extraSkpdList, nomorSp2d) {
+        // Prioritas #1: Kode SKPD resmi yang tertulis langsung di Nomor SP2D SIPD
+        var kodeNomor = sp2dKodeFromNomor(nomorSp2d);
+        if (kodeNomor) return sp2dNormKodeToApbd(kodeNomor, extraSkpdList);
+
         var nama = String(namaSKPD || '').replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
         if (!nama) return '';
+
         var kandidat = Object.keys(SP2D_SKPD_MAP).map(function (k) {
           return [k, SP2D_SKPD_MAP[k]];
-        }).sort(function (a, b) { return b[0].length - a[0].length; });
+        });
 
-        for (var i = 0; i < kandidat.length; i++) {
-          var cleanMaster = kandidat[i][0].replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
-          if (nama === cleanMaster || nama.indexOf(cleanMaster) !== -1 || cleanMaster.indexOf(nama) !== -1) {
-            return kandidat[i][1];
+        // Prioritas #2: Exact Match terlebih dahulu (agar "SEKRETARIAT DAERAH" tidak tertimpa "BAGIAN ...")
+        for (var e1 = 0; e1 < kandidat.length; e1++) {
+          var cmExact = kandidat[e1][0].replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
+          if (nama === cmExact) return sp2dNormKodeToApbd(kandidat[e1][1], extraSkpdList);
+        }
+        if (extraSkpdList && extraSkpdList.length) {
+          for (var e2 = 0; e2 < extraSkpdList.length; e2++) {
+            var nmExact = String(extraSkpdList[e2].nama || '').replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
+            if (nmExact && nama === nmExact) return String(extraSkpdList[e2].kode || '').trim();
+          }
+        }
+
+        // Prioritas #3: Nama PDF mengandung nama kamus (urutan terpanjang dulu)
+        var byLongest = kandidat.slice().sort(function (a, b) { return b[0].length - a[0].length; });
+        for (var i = 0; i < byLongest.length; i++) {
+          var cleanMaster = byLongest[i][0].replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
+          if (nama.indexOf(cleanMaster) !== -1) {
+            return sp2dNormKodeToApbd(byLongest[i][1], extraSkpdList);
+          }
+        }
+        // Prioritas #4: Nama kamus mengandung nama PDF (urutan terpendek dulu agar paling dekat ke induk)
+        var byShortest = kandidat.slice().sort(function (a, b) { return a[0].length - b[0].length; });
+        for (var s = 0; s < byShortest.length; s++) {
+          var cleanShort = byShortest[s][0].replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
+          if (cleanShort.indexOf(nama) !== -1) {
+            return sp2dNormKodeToApbd(byShortest[s][1], extraSkpdList);
           }
         }
 
         // Fallback ke master SKPD dari APBD Aktif Supabase
         if (extraSkpdList && extraSkpdList.length) {
           var extraSorted = extraSkpdList.slice().sort(function (a, b) {
-            return String(b.nama || '').length - String(a.nama || '').length;
+            return String(a.nama || '').length - String(b.nama || '').length;
           });
           for (var j = 0; j < extraSorted.length; j++) {
             var nm = String(extraSorted[j].nama || '').replace(/[\s\-_]+/g, ' ').trim().toUpperCase();
-            if (nm && (nama === nm || nama.indexOf(nm) !== -1 || nm.indexOf(nama) !== -1)) {
+            if (nm && (nama.indexOf(nm) !== -1 || nm.indexOf(nama) !== -1)) {
               return String(extraSorted[j].kode || '').trim();
             }
           }
@@ -5740,18 +5788,29 @@
           skpd = skpd.replace(/\s*Dari\s*:?\s*KUASA\s+BENDAHARA.*$/i, '').trim();
         }
 
-        var kodeSKPD = sp2dGetKodeSKPD(skpd, extraSkpdList);
-
+        // Ekstrak Nomor SP2D terlebih dahulu (mendukung pemotongan 2 baris seperti ".../P5/12\n/2026")
         var nomor = '';
-        var nomorLabel = text.match(/(?:^|\n)\s*Nomor\s*:\s*(?:\n\s*)?([^\n]+)/i);
-        if (nomorLabel) {
-          var candidate = nomorLabel[1].trim();
-          if (/[0-9]/.test(candidate) && /\//.test(candidate)) nomor = candidate;
+        var hdrNomor = text.match(/SP2D\s+(?:LS|GU|TU|UP)\s+NOMOR\s+([0-9A-Za-z.\/\-]+)/i);
+        if (hdrNomor && hdrNomor[1] && /\//.test(hdrNomor[1]) && /\/\d{4}$/.test(hdrNomor[1].trim())) {
+          nomor = hdrNomor[1].trim();
         }
         if (!nomor) {
-          var sp2dPattern = text.match(/\b\d+(?:\.\d+)+\/\d+(?:\.\d+)*\/\d+\/(?:LS|GU|TU|UP)\/[A-Za-z0-9.]+\/[A-Za-z0-9]+\/\d{1,2}\/\d{4}\b/i);
-          if (sp2dPattern) nomor = sp2dPattern[0];
+          var nomorBlock = text.match(/(?:^|\n)\s*Nomor\s*:\s*([\s\S]*?)(?=(?:\n\s*(?:Nomor\s+SPM|Tanggal|SKPD|Dari|Tahun\s+Anggaran)\b|$))/i);
+          if (nomorBlock && nomorBlock[1]) {
+            var joinedNo = nomorBlock[1]
+              .replace(/\r?\n+/g, '')
+              .replace(/\s*\/\s*/g, '/')
+              .replace(/\s+/g, '')
+              .trim();
+            if (/[0-9]/.test(joinedNo) && /\//.test(joinedNo)) nomor = joinedNo;
+          }
         }
+        if (!nomor) {
+          var sp2dPattern = text.match(/\b\d+(?:\.\d+)+\s*\/\s*\d+(?:\.\d+)*\s*\/\s*\d+\s*\/\s*(?:LS|GU|TU|UP)\s*\/\s*[A-Za-z0-9.]+\s*\/\s*[A-Za-z0-9]+\s*\/\s*\d{1,2}\s*\/\s*\d{4}\b/i);
+          if (sp2dPattern) nomor = sp2dPattern[0].replace(/\s+/g, '');
+        }
+
+        var kodeSKPD = sp2dGetKodeSKPD(skpd, extraSkpdList, nomor);
 
         var sub = sp2dFirstMatch(text, [
           /(?:KODE\s+)?SUB\s*KEGIATAN\s*:?\s*\n?((?:\d{1,2}\.){2}\d{2}\.\d\.\d{2}\.\d{4})/i,
@@ -5815,8 +5874,16 @@
       }
 
       function sp2dEvalSumberApbd(row, apbdMap) {
-        var keyRek = String(row.kodeSKPD || '').trim() + '|' + String(row.sub || '').trim() + '|' + String(row.kode || '').trim();
+        var kodeSkpd = String(row.kodeSKPD || '').trim();
+        var subKeg = String(row.sub || '').trim();
+        var kodeRek = String(row.kode || '').trim();
+        var keyRek = kodeSkpd + '|' + subKeg + '|' + kodeRek;
         var kand = (apbdMap && apbdMap[keyRek]) ? apbdMap[keyRek] : [];
+        // Fallback aman: jika kodeSKPD adalah Unit SKPD (.0001..0009, mis. RSUD/Bagian Setda) dan di APBD tersimpan di Induk (.0000)
+        if (!kand.length && kodeSkpd && !/\.0000$/.test(kodeSkpd)) {
+          var keyInduk = kodeSkpd.replace(/\.\d{4}$/, '.0000') + '|' + subKeg + '|' + kodeRek;
+          if (apbdMap && apbdMap[keyInduk]) kand = apbdMap[keyInduk];
+        }
         var sPdf = String(row.sumberPdf || '').trim();
 
         if (sPdf) {
