@@ -2478,7 +2478,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.10.3',
+      APP_VERSION: '3.10.4',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -3740,15 +3740,41 @@
       function parseNum(v) {
         if (v === null || v === undefined || v === '') return 0;
         if (typeof v === 'number') return isFinite(v) ? v : 0;
-        var s = String(v).trim().replace(/[Rp\s]/gi, '');
+        var s = String(v).trim();
+        if (!s || s === '-') return 0;
+        var neg = false;
+        if (/^\(.*\)$/.test(s)) {
+          neg = true;
+          s = s.slice(1, -1).trim();
+        }
+        // Buang awalan mata uang ("Rp.", "Rp", "IDR") beserta tanda titik/spasinya
+        s = s.replace(/^(?:Rp\.?|IDR)\s*/i, '').trim();
+        if (/^-/.test(s)) {
+          neg = !neg;
+          s = s.slice(1).trim();
+          s = s.replace(/^(?:Rp\.?|IDR)\s*/i, '').trim();
+        }
+        s = s.replace(/\s+/g, '');
+        // Jika ada titik sisa awalan mata uang tepat sebelum digit (mis. ".3,173,000")
+        if (/^\.\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) || /^\.\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+          s = s.slice(1);
+        }
         if (!s) return 0;
-        if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+        if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+          // Format Indonesia: 3.173.000 atau 3.173.000,50
           s = s.replace(/\./g, '').replace(',', '.');
+        } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
+          // Format US/Excel: 3,173,000 atau 3,173,000.50
+          s = s.replace(/,/g, '');
+        } else if (/^\d+,\d{1,2}$/.test(s)) {
+          // Desimal koma sederhana: 123,45
+          s = s.replace(',', '.');
         } else {
           s = s.replace(/,/g, '');
         }
         var n = Number(s);
-        return isFinite(n) ? n : 0;
+        if (!isFinite(n)) return 0;
+        return neg ? -n : n;
       }
 
       function findCol(hdr, candidates, fallback) {
@@ -4018,15 +4044,20 @@
       function parseRealisasiFile(file) {
         var isCsv = /\.csv$/i.test(file.name);
         var matrixPromise = isCsv
-          ? file.text().then(parseCsvText)
+          ? file.text().then(function (txt) { return { matrix: parseCsvText(txt), rawMatrix: null }; })
           : file.arrayBuffer().then(function (buf) {
             pastikanXlsx();
             var wb = XLSX.read(buf, { type: 'array' });
             var ws = wb.Sheets[wb.SheetNames[0]];
-            return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+            return {
+              matrix: XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }),
+              rawMatrix: XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' })
+            };
           });
 
-        return matrixPromise.then(function (matrix) {
+        return matrixPromise.then(function (pack) {
+          var matrix = pack && pack.matrix;
+          var rawMatrix = pack && pack.rawMatrix;
           if (!matrix || matrix.length < 2) throw new Error('File Realisasi "' + file.name + '" kosong.');
 
           var hdrIdx = -1;
@@ -4060,6 +4091,7 @@
           for (var i = hdrIdx + 1; i < matrix.length; i++) {
             var row = matrix[i];
             if (!row) continue;
+            var rawRow = (rawMatrix && rawMatrix[i]) ? rawMatrix[i] : null;
             var ks = String(row[iKodeSkpd] || '').trim();
             if (!ks || ks.toUpperCase() === 'TOTAL') continue;
             var ksub = String(row[iKodeSub] || '').trim();
@@ -4078,8 +4110,10 @@
               if (!seenSp2d.has(nomor)) { seenSp2d.add(nomor); noSp2d = '1'; }
               else noSp2d = '';
             }
-            var nilai = Math.round(parseNum(row[iNilai]) * 100) / 100;
-            var nilaiSetoran = iSetoran >= 0 ? (Math.round(parseNum(row[iSetoran]) * 100) / 100) : 0;
+            var rawNilaiVal = (rawRow && typeof rawRow[iNilai] === 'number' && isFinite(rawRow[iNilai])) ? rawRow[iNilai] : row[iNilai];
+            var rawSetVal = (iSetoran >= 0 && rawRow && typeof rawRow[iSetoran] === 'number' && isFinite(rawRow[iSetoran])) ? rawRow[iSetoran] : (iSetoran >= 0 ? row[iSetoran] : 0);
+            var nilai = Math.round(parseNum(rawNilaiVal) * 100) / 100;
+            var nilaiSetoran = iSetoran >= 0 ? (Math.round(parseNum(rawSetVal) * 100) / 100) : 0;
             totalNilai += nilai;
 
             if (tgl) {
