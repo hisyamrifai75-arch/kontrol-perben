@@ -2478,7 +2478,7 @@
     var SUPABASE_ANON_KEY = 'sb_publishable_r3930s3sRmkD4MTm1voDkw_7A36ns-u';
 
     window.CONFIG = {
-      APP_VERSION: '3.10.1',
+      APP_VERSION: '3.10.2',
       APP_NAME: 'Perbendaharaan Intelligence',
       APP_SUB: 'Kontrol Sumber Dana, Realisasi & Sisa APBD (Supabase)'
     };
@@ -2718,15 +2718,11 @@
         }
 
         if (action === 'apbd.deleteTahap') {
-          return sb.from('apbd_tahapan').delete().eq('id', p.idTahap).then(unwrap).then(function () {
-            return sb.rpc('rpc_sync_lra_sumber').then(unwrap);
-          });
+          return sb.rpc('rpc_delete_apbd_tahap', { p_tahap_id: p.idTahap }).then(unwrap);
         }
 
         if (action === 'apbd.deleteAll') {
-          return sb.from('apbd_tahapan').delete().neq('nama_tahap', '__none__').then(unwrap).then(function () {
-            return sb.rpc('rpc_sync_lra_sumber').then(unwrap);
-          });
+          return sb.rpc('rpc_delete_apbd_tahap', { p_tahap_id: null }).then(unwrap);
         }
 
         if (action === 'apbd.subKegList') {
